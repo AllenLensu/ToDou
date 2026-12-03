@@ -26,7 +26,7 @@
 
 ## 产品演示
 
-<video src="assets/promo/ToDou.mp4" poster="assets/promo/overview/cover.jpg" controls width="100%"></video>
+<video src="https://download.poindre.uk/ToDou.mp4" poster="assets/promo/overview/cover.jpg" controls width="100%"></video>
 
 短片《周六去拍日出》跟着一份周末清单，从记下想法到逐项核对出发前的准备。[播放 MP4（3 分 50 秒）](assets/promo/ToDou.mp4) · [阅读分镜时间表](assets/promo/overview/DESIGN.md#分镜)
 
