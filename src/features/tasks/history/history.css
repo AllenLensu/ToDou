@@ -1,0 +1,4 @@
+/* 保留在既有样式层，使后加载的 Vue 列表过渡规则能覆盖此过渡。 */
+.history-row { transition: border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.history-toggle::before { content: '+'; margin-right: var(--space-xs); color: var(--muted); }
+.history-panel[open] .history-toggle::before { content: '−'; }

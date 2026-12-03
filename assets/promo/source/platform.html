@@ -1,0 +1,112 @@
+<section class="scene" id="editing">
+  <header class="top"><span>ToDou</span><span>编辑与完成 / EDIT &amp; COMPLETE</span></header>
+  <main class="body edt-stage">
+    <article class="edt-beat edt-first">
+      <h2 class="plat-title">给食谱添一行备注。</h2>
+      <div class="edt-grid">
+        <div class="edt-record">
+          <div class="edt-record-head"><h3>周五晚餐</h3><span class="edt-save"><i class="edt-pending">保存中</i><i class="edt-saved">已保存</i></span></div>
+          <p class="edt-field"><small>备注</small><span>罗勒最后放。</span></p>
+          <p class="edt-field"><small>链接</small><span>打开链接 ↗</span></p>
+          <p class="edt-hint">已有任务，编辑后自动保存。</p>
+        </div>
+        <div class="edt-keys">
+          <h3>在任务列表里</h3>
+          <div><kbd>N</kbd><span>快速录入</span></div>
+          <div><kbd>↑ ↓</kbd><span>选上一条、下一条</span></div>
+          <div><kbd>X</kbd><span>切换完成状态</span></div>
+        </div>
+      </div>
+    </article>
+    <article class="edt-beat edt-second">
+      <h2 class="plat-title">晚餐结束，野餐篮周日再还。</h2>
+      <div class="edt-grid">
+        <div class="edt-options">
+          <div><span>A</span>先完成全部子项</div>
+          <div class="edt-chosen"><span>B</span>仅完成父任务</div>
+          <div><span>C</span>父子项一并完成</div>
+        </div>
+        <div class="edt-decision">
+          <h3>这次选 B</h3>
+          <p>「周五晚餐」完成。<br>「归还野餐篮」仍会提醒。</p>
+          <small>完成策略可跟随全局或分类，也可为这项任务单独设置。</small>
+        </div>
+      </div>
+    </article>
+  </main>
+</section>
+
+<section class="scene" id="native">
+  <header class="top"><span>ToDou</span><span>随手记下 / QUICK CAPTURE</span></header>
+  <main class="body plat-body">
+    <h2 class="plat-title">朋友发来了一份食谱。</h2>
+    <div class="nat-spread">
+      <article class="nat-col nat-win">
+        <h3 class="plat-label">WINDOWS</h3>
+        <div class="nat-gesture nat-keys" aria-label="Ctrl 加 Alt 加 N">
+          <kbd>Ctrl</kbd><span>+</span><kbd>Alt</kbd><span>+</span><kbd>N</kbd>
+        </div>
+        <div class="nat-note"><p>从聊天窗口记下「买罗勒」。</p><small>保存后，回到刚才的聊天。</small></div>
+        <div class="nat-notify"><span>系统通知</span><p>打开对应事项、完成，或推迟 10 分钟。</p></div>
+      </article>
+      <article class="nat-col nat-phone">
+        <h3 class="plat-label">ANDROID</h3>
+        <div class="nat-gesture nat-share">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M24 50 73 21M24 50l49 29"/><circle cx="24" cy="50" r="10"/><circle cx="73" cy="21" r="10"/><circle cx="73" cy="79" r="10"/></svg>
+          <span>分享给</span><strong>ToDou</strong>
+        </div>
+        <div class="nat-note"><p>把食谱链接分享给 ToDou。</p><small>文字或链接会进入新任务草稿。</small></div>
+        <div class="nat-notify"><span>检查项通知</span><p>点通知正文，直接找到那一步。</p></div>
+      </article>
+    </div>
+  </main>
+</section>
+
+<section class="scene" id="follow">
+  <header class="top"><span>ToDou</span><span>追提醒 / FOLLOW-UP</span></header>
+  <main class="body plat-body">
+    <h2 class="plat-title">还没买？过一会儿再提醒。</h2>
+    <div class="fol-grid">
+      <article class="fol-example">
+        <div class="fol-queue"><span>买意面</span><small>提醒 · 1 / 2</small></div>
+        <div class="fol-times">
+          <div class="fol-time"><strong>17:30</strong><p>点「知道了」</p></div>
+          <i class="fol-arrow" aria-hidden="true"></i>
+          <div class="fol-time fol-next"><strong>17:45</strong><p>再次提醒</p></div>
+        </div>
+        <p class="fol-legend">这项任务设为每 15 分钟追提醒。</p>
+      </article>
+      <aside class="fol-rules">
+        <div><h3>追提醒间隔</h3><p>可统一设置，也可按分类或单项调整。</p></div>
+        <div><h3>免打扰时段</h3><p>例如晚上十点到早上七点，留给休息。</p></div>
+        <div><h3>几件事同时到点</h3><p>提醒逐条处理，也可以直接推迟。</p></div>
+      </aside>
+    </div>
+  </main>
+</section>
+
+<section class="scene" id="access">
+  <header class="top"><span>ToDou</span><span>网页入口 / WEB &amp; PWA</span></header>
+  <main class="body plat-body">
+    <h2 class="plat-title">从桌面，打开今天的清单。</h2>
+    <div class="acc-spread">
+      <article class="acc-app">
+        <div class="plat-label">PWA</div>
+        <div class="acc-launch">
+          <img class="acc-icon" src="media/pwa-icon.png" alt="ToDou 应用图标">
+          <div class="acc-shortcuts">
+            <p><span>＋</span>新建任务</p>
+            <p><span>↗</span>今天的任务</p>
+          </div>
+        </div>
+        <p class="acc-note">安装后，支持快捷方式的系统可从图标直达。</p>
+      </article>
+      <article class="acc-host">
+        <div class="plat-label">SELF-HOSTED</div>
+        <div class="acc-server"><span class="acc-node" aria-hidden="true"><i></i><i></i><i></i></span><strong>自托管</strong></div>
+        <p>局域网 HTTP 可录入和保存任务。</p>
+        <p class="acc-note">要离线重开、收系统通知或登录 OneDrive，请用 HTTPS 或本机回环地址。</p>
+      </article>
+    </div>
+  </main>
+</section>

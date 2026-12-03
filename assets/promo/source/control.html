@@ -1,0 +1,60 @@
+<section id="appearance" class="scene">
+  <header class="top"><span>ToDou</span><span>语言与外观 / APPEARANCE</span></header>
+  <main class="body look-body">
+    <div class="look-copy">
+      <h2>同一份清单。</h2>
+      <div class="look-mode">
+        <div class="look-zh"><strong>中文</strong><p>浅色外观</p></div>
+        <div class="look-en"><strong lang="en">English</strong><p>深色外观</p></div>
+      </div>
+      <p class="look-foot">首次打开会按设备语言选择中文或英文。语言可以手动改，外观也可跟随系统。</p>
+    </div>
+    <div class="look-images">
+      <img class="look-screen" src="media/web-light-zh.png" alt="中文版浅色任务列表">
+      <img class="look-screen look-night" src="media/web-dark-en.png" alt="英文版深色任务列表">
+    </div>
+  </main>
+</section>
+<section id="cadence" class="scene">
+  <header class="top"><span>ToDou</span><span>同步间隔 / SYNC INTERVAL</span></header>
+  <main class="body control-body">
+    <h2 class="control-title">清单多久同步一次？</h2>
+    <div class="cad-dial" aria-label="1、5、15、30、60 分钟或手动">
+      <div class="cad-one"><strong>1</strong><span>分钟</span></div>
+      <div class="cad-five"><strong>5</strong><span>分钟</span></div>
+      <div><strong>15</strong><span>分钟</span></div>
+      <div><strong>30</strong><span>分钟</span></div>
+      <div><strong>60</strong><span>分钟</span></div>
+      <div class="cad-manual"><strong>手动</strong></div>
+      <i class="cad-mark" aria-hidden="true"></i>
+    </div>
+    <div class="cad-readout">
+      <div class="cad-message"><p>新连接默认每 5 分钟同步。</p><p>切到 1 分钟档，保存后就尝试上传。</p></div>
+      <div class="cad-state"><span>本机已保存</span><strong>网盘待上传 2 项改动</strong><strong>网盘无待上传改动</strong></div>
+    </div>
+    <p class="control-foot">任务页可查看待上传数量、上次成功时间，也能立即同步。</p>
+  </main>
+</section>
+<section id="backup" class="scene">
+  <header class="top"><span>ToDou</span><span>独立备份 / BACKUPS</span></header>
+  <main class="body control-body">
+    <h2 class="control-title">给清单多留一份。</h2>
+    <div class="bk-places">
+      <div class="bk-place"><h3>本机</h3><div class="bk-marks"><i></i><i></i><i></i></div><p>最近 <strong>3</strong> 份自动备份</p></div>
+      <div class="bk-place"><h3>WebDAV</h3><div class="bk-marks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p>每台设备最近 <strong>10</strong> 份</p></div>
+    </div>
+    <div class="bk-caption"><p>默认每天备份到本机，打开应用或回到前台时检查。</p><p>连接独立的 WebDAV 目录可两处都备份。手动备份由你决定何时删除。</p></div>
+  </main>
+</section>
+<section id="restore" class="scene">
+  <header class="top"><span>ToDou</span><span>跨设备整体恢复 / SHARED RESTORE</span></header>
+  <main class="body control-body">
+    <h2 class="control-title">让另一台也用这份清单。</h2>
+    <div class="rs-route">
+      <article><span class="rs-label">来源设备 / WINDOWS</span><h3>发布恢复快照</h3><p>先在本机恢复，预览整份清单，再确认发布到共用目录。</p></article>
+      <span class="rs-link" aria-hidden="true"><i></i>›</span>
+      <article class="rs-target"><span class="rs-label">接收设备 / ANDROID</span><h3>预览替换范围</h3><p>核对任务、检查项和历史；确认后保留本机副本，再替换。</p></article>
+    </div>
+    <div class="rs-result"><span>逐台确认</span><p>手机采用快照并暂停同步。尚未确认的设备继续使用原清单。</p></div>
+  </main>
+</section>

@@ -2,6 +2,28 @@
 
 ToDou 使用 Vue 3、TypeScript 和 Vite。开发、测试和构建命令见[本地运行与部署](README.md#本地运行与部署)。
 
+## 代码结构
+
+从要修改的功能进入 `src/features/`。例如，调整任务搜索时，搜索框、结果高亮、查询状态和匹配规则都在[任务搜索](src/features/tasks/search)中。任务列表和任务行分别引用搜索框和高亮组件。
+
+| 目录 | 职责 |
+| --- | --- |
+| [应用入口](src/app) | 挂载 Vue、组装页面。工作区协调选中任务、草稿保护、同步与恢复的执行顺序。 |
+| [任务](src/features/tasks) | 列表、编辑、快速录入、搜索、筛选、日程、关系、重复、历史和回收站按功能分目录。 |
+| [清单](src/features/checklists)、[标签](src/features/tags)、[模板](src/features/templates) | 各自维护界面、工作流程和专属数据读写。 |
+| [提醒](src/features/reminders) | 调度提醒、处理延后与完成、显示页内通知，并调用浏览器通知能力。 |
+| [同步](src/features/sync)、[备份与恢复](src/features/recovery) | 设备授权、字段交换、冲突选择、导入导出与恢复副本。 |
+| [设置](src/features/settings)、[离线就绪](src/features/offline)、[PWA 启动](src/features/launch) | 用户偏好与 Web 专属入口。 |
+| [共享基础](src/shared) | 通用控件、样式、时间与语言工具。数据库入口统一管理 SQLite 连接、事务和写入队列，组装各功能的数据操作。 |
+
+## 本地存储与同步
+
+生产浏览器优先使用 OPFS 中的 SQLite 文件，首次打开会从旧 kvvfs 数据迁移。不支持 OPFS 时使用 kvvfs。任务字段与关联替换在同一事务中提交，解除关联会保留删除标记（tombstone）。旧库保留主分类，附件功能已于 2026-10-27 取消。
+
+推迟和已处理状态写入本地数据库，同时到期的提醒依次显示。各设备分别授权网盘，凭据保存在本机来源存储中。连接网盘、导入前备份和恢复的操作见 [备份与多端同步](README.md#备份与多端同步)。
+
+设备之间通过 [deviceSync.ts](src/features/sync/deviceSync.ts) 交换字段。[fieldSyncStore.ts](src/features/sync/fieldSyncStore.ts) 负责 SQLite 合并与待传状态。[itemSync.ts](src/features/sync/itemSync.ts) 和同步快照 API 保留了早期实验。
+
 ## 2026-11-24 · 设置中的离线启动状态
 
 设置中的「离线启动」显示当前控制窗口的 Service Worker 构建号。Worker 会逐项检查本构建的缓存清单，包含首页、脚本、字体和 SQLite WASM。下载另一构建时，设置分别显示现有可用版本、下载版本及失败阶段。用户可在设置中重试。
@@ -15,6 +37,16 @@ ToDou 使用 Vue 3、TypeScript 和 Vite。开发、测试和构建命令见[本
 | 恢复网络和 B 的资源后点击重试 | 设置显示 B 已可离线打开。再次关闭窗口、断开站点并冷启动，修改另一版标题后重开，两种窗口都读回了最新修改。 |
 
 断网通过回环验收服务器断开所有请求来模拟，窗口和 worker 均无法从该来源取回资源。两个版本离线冷启动后，对未缓存地址的请求都失败。测试仅使用临时本地任务和测试安装，系统网络保持可用。
+
+## 2026-11-19 · 关联任务选择器
+
+这一轮以 `809d8dd` 为基线，从 Web 任务表单拆出了关联任务选择器。已有任务展开「层级与关联」时可以勾选或打开目标，表单把事件转交工作区。勾选会保留候选列表以外的关联 ID，打开目标仍经过草稿保存和离开确认。现行组件见 [RelatedTaskPicker.vue](src/features/tasks/relations/RelatedTaskPicker.vue)。
+
+当时的选择器将已选项置顶，待选项按标题筛选，每次显示 30 项。同名判断覆盖所有候选，仅在重名时读取摘要，摘要仍相同才追加 ID 末 8 位。更换搜索词会重置分页，切换任务会同时清空搜索；保存同一任务时保留搜索条件。表单测试通过实际控件覆盖两种空态、输入法组词时的 Enter、跨页同名和两万项候选中的详情读取。
+
+- ego-lite 普通页，独立端口 `49371`，`zh-CN`，1542 × 984，同一份 38 项合成数据。前后选择区均为 `(685, 371)`、680 × 515。标签、类名、无障碍名称、可见文字、六次操作计数记录完全一致；整屏逐像素比较有 53 个不同像素，不宣称截图逐像素相同。截图及 JSON 在本机 `~/ego/related-picker-20261119/`，分别为 `before-viewport.png`、`after-viewport.png`、`before.json`、`after.json`。
+- 两次都观测到：1 项已选、待选 30/36 → 36/36；空白包围的同名搜索命中 2 项，匹配为空时保留已选；勾选与取消后已选计数 1 → 2 → 1。普通 Enter 未提交；模拟组词确认的键盘事件被取消。标题清空时打开关联任务显示保存失败及离开确认，「继续编辑」保留草稿；再次打开并选择「放弃未保存修改」后才切到关联目标并重置搜索。
+- 目标测试 16/16；全量 `npm test` 359/359，无跳过；`npm run build`（含 `vue-tsc -b`）通过。IDE 未报告涉及文件诊断。未新增 lint、测试依赖或浏览器基础设施。
 
 ## 2026-11-19 · Web 工作区按职责拆分
 
@@ -208,18 +240,6 @@ Windows 本地候选源码为 `8dccf1d`，分支为 `codex/native-sqlite`；Web/
 
 这是同机本地夹具互通；真实 OneDrive/WebDAV、已安装 PWA 窗口和不同实体设备的新增验收未在本轮完成。两仓库改动均已本地提交，未推送或远程部署。
 
-## 本地存储与同步
-
-当前版本将任务写入浏览器内 SQLite WASM 存储，兼容旧版数据库迁移，提供回收站、修改历史、主分类、多标签、父子任务、检查项、重复期次、任务关联和完成策略。生产浏览器优先使用 OPFS 中的 SQLite 文件，首次打开会从旧 kvvfs 数据迁移；不支持 OPFS 时才保留旧的浏览器存储路径。任务字段与关联替换在同一事务中提交；关联解除保留 tombstone。
-
-在「设置 → 网盘连接」可以连接 WebDAV 或 OneDrive，目录验证通过后再在「待办同步」中启用。各设备直接连接同一网盘目录，按字段交换修改；每台设备单独授权，凭据保存在本机来源存储中，不进入待办 SQLite、同步文件或导出备份。网页直连 WebDAV 需要服务端允许当前来源跨域。
-
-本地提醒、追提醒、免打扰和推迟已经接入，推迟和已处理状态会写入本地数据库，同时到期的多条提醒按队列逐条显示。页面提供 `.todou.json` 本地导出/导入；导入会覆盖当前本地数据并在执行前确认。附件功能已于 2026-10-27 取消，当前页面不提供附件操作。
-
-`src/application/itemSync.ts` 和同步快照 API 保留了早期实验；当前页面使用 `src/sync/deviceSync.ts` 的字段交换流程，以及 `src/storage/fieldSyncStore.ts` 的 SQLite 合并与待传状态。
-
-存储 contract tests 可用 `npm test` 运行。
-
 ## OneDrive 本机双库验收（2026-11-15）
 
 应用源码为 `b053cad`，版本为 `0.4.0-beta`。在同一台 Windows 电脑的 ego-lite 普通标签页中，使用 `http://localhost:5197/` 和 `http://localhost:5198/` 两个不同来源，各自持有 OPFS 中的 SQLite，并分别完成个人 OneDrive 授权。两份本机授权记录不同，绑定同一应用目录；没有复制授权或使用模拟网盘响应。
@@ -371,25 +391,3 @@ Windows 候选从干净源码 `e15e5f4` 构建，版本为 `0.4.0-beta`。临时
 本轮使用的是**同一台电脑上的 Windows 原生程序与已安装 PWA**。进程代理隔离验证了请求失败、本地保存、进程重开和恢复交换，不等同于 Windows 整体断网，也不覆盖系统联网事件、不同实体设备、正式分发身份或 Android 三端验收。
 
 本轮前端回归 **214/214**、类型检查和 desktop 生产构建通过。原生测试首次在沙箱中因临时文件替换及注册表权限出现十九项失败，相同命令在沙箱外重跑 **40/40** 通过。本机候选、构建指纹、测试日志与只读快照原位于 `desktop/src-tauri/target/sync-acceptance-20261115/`；工作树清理后保存在主目录 `.cache/worktree-cleanup-20261116/eb10/desktop/src-tauri/target/sync-acceptance-20261115/`，文件校验清单为 `.cache/worktree-cleanup-20261116/manifest.json`；本轮未修改应用代码、发布或部署候选。
-
-## 代码结构
-
-- `src/App.vue`：页面布局和状态编排；不直接承载任务列表、编辑表单等区块模板。
-- [app](src/components/app) 包含页头、导航、全局状态提示、设置页和分类设置组。设置页组合各功能面板，数据与备份、分类设置经插槽挂入。
-- [tasks](src/components/tasks) 包含任务列表与回收站、快速添加、搜索框与命中提示、详情编辑、重复规则和单任务历史恢复。
-- [checklists](src/components/checklists) 包含任务详情与跨任务总览共用的检查项行，以及检查项的独立重复规则编辑器。
-- [reminders](src/components/reminders) 包含任务提醒设置和页内提醒的操作入口。
-- [sync](src/components/sync) 包含网盘授权、设备连接、同步状态与冲突选择。
-- [recovery](src/components/recovery) 包含本地库恢复入口，以及恢复页和设置页共用的副本列表。
-- [ui](src/components/ui) 包含各功能共用的输入框、日期时间选择器、分段控件及其滑块交互。
-- `src/composables/useTaskWorkspace.ts`：工作区协调层，负责任务操作、导航草稿保护、跨功能的先后顺序和错误提示。
-- `src/composables/useReminderRuntime.ts`：提醒调度器生命周期、页内提醒队列和通知权限。
-- `src/composables/useLocalRecovery.ts`：导入预览与本地副本选择，供恢复入口和设置页共用。
-- `src/composables/useTaskDraft.ts`：详情草稿缓冲、保存会话和草稿到存储输入的转换。
-- `src/application/taskWorkspaceService.ts`：不依赖 Vue 的工作区业务用例，负责工作区加载、任务详情加载和保存命令编排。
-- `src/domain/taskUi.ts`：状态/优先级标签、编辑草稿和 UI 默认值。
-- `src/storage/types.ts`：任务领域类型、存储 API 和数据库行类型。
-- `src/storage/database.ts`：SQLite WASM 初始化、迁移和查询行读取。
-- `src/storage/helpers.ts`：共享查询、历史、标签、关系和层级校验辅助逻辑。
-- `src/storage/transform.ts`：数据库行映射、输入规范化和历史快照转换。
-- `src/storage/taskStore.ts`：面向页面的本地存储用例实现，并保留 `createTaskStore` 公共入口。

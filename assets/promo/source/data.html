@@ -1,0 +1,56 @@
+<section class="scene" id="offline">
+  <header class="top"><span>ToDou</span><span>离线工作 / LOCAL FIRST</span></header>
+  <main class="body offline-body">
+    <div class="data-intro">
+      <h2 class="data-title">断网时，<br>也能记。</h2>
+      <p class="data-copy">单机使用无需账号。<br>联网打开并缓存后，装成 PWA，<br>就能离线打开、查看和编辑。</p>
+    </div>
+    <div class="local-record">
+      <div class="storage-context"><span>本机数据库</span><span>SQLite</span></div>
+      <div class="memory-slots" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="record-content">
+        <p class="data-label">周五的晚饭</p>
+        <h3>买意面</h3>
+        <div class="local-note"><span class="note-key">备注</span><span class="note-letters"><b>买</b><b>两</b><b>人</b><b>份</b></span></div>
+      </div>
+      <div class="local-save"><span class="save-light"></span>已保存到本机</div>
+    </div>
+  </main>
+</section>
+<section class="scene" id="sync">
+  <header class="top"><span>ToDou</span><span>网盘同步 / FIELD SYNC</span></header>
+  <main class="body sync-body">
+    <div class="sync-lead"><h2 class="data-title">换台设备，接着记。</h2>
+      <p class="data-copy">三台设备分别授权，连接同一个个人或工作 OneDrive 目录，或自选的 WebDAV 目录。凭据留在本机。</p>
+    </div>
+    <div class="sync-diagram">
+      <div class="source-fields">
+        <div class="source-row"><p>Windows <span>修改标题</span></p><strong>买全麦意面</strong></div>
+        <div class="source-row"><p>Android <span>修改备注</span></p><strong>买两人份</strong></div>
+      </div>
+      <svg class="field-lines" viewBox="0 0 212 350" fill="none" aria-hidden="true">
+        <path class="field-top" d="M0 78H56L122 169H212" stroke="currentColor" stroke-width="3" pathLength="1"/>
+        <path class="field-bottom" d="M0 264H56L122 173H212" stroke="currentColor" stroke-width="3" pathLength="1"/>
+        <circle class="merge-node" cx="124" cy="171" r="10" fill="#d71921"/>
+      </svg>
+      <div class="merged-fields"><p class="data-label">同步后的清单</p><h3>买全麦意面</h3><p class="merged-note">备注 <strong>买两人份</strong></p></div>
+    </div>
+    <p class="sync-choice">同一字段在同一时刻改成不同内容，两份都保留，由你选择版本。</p>
+  </main>
+</section>
+<section class="scene" id="recover">
+  <header class="top"><span>ToDou</span><span>数据找回 / RECOVERY</span></header>
+  <main class="body recover-body">
+    <div class="data-intro">
+      <h2 class="data-title">写错了，<br>还能找回。</h2>
+    </div>
+    <div class="recovery-flow">
+      <div class="recovery-row"><span class="restore-icon" aria-hidden="true">↶</span><div><h3>从回收站恢复</h3><p>删掉的「买意面」，可以放回清单。</p></div></div>
+      <div class="recovery-row"><span class="restore-icon" aria-hidden="true">↶</span><div><h3>查看恢复差异</h3><p>核对要改回的字段，再确认恢复。</p></div></div>
+      <div class="recovery-row"><span class="restore-icon" aria-hidden="true">⇅</span><div><h3>导出与导入备份</h3><p>整库导出为 <span class="backup-ext">.todou.json</span>。预览导入后确认替换，保留本机副本并暂停同步。</p></div></div>
+    </div>
+    <figure class="history-shot"><figcaption>WEB / PWA　任务历史</figcaption><img src="media/web-history.png" alt="恢复前比较，备注从买四人份改回买两人份"></figure>
+  </main>
+</section>

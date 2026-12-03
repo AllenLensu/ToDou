@@ -1,0 +1,51 @@
+#offline, #recover { color: var(--paper); background: var(--ink); }
+#sync { color: var(--ink); background: var(--paper); }
+#offline .body, #sync .body, #recover .body { box-sizing: border-box; min-height: 0; }
+#offline .offline-body, #recover .recover-body { display: grid; grid-template-columns: .91fr 1.09fr; align-items: center; gap: 90px; }
+#offline .data-title, #sync .data-title, #recover .data-title { font: 500 104px/1.17 'CJK', sans-serif; letter-spacing: -4px; }
+#offline .data-copy, #sync .data-copy { font: 400 33px/1.65 'CJK', sans-serif; }
+#offline .data-copy { margin-top: 50px; color: #c6c5bf; }
+#offline .local-record { border: 2px solid #72726e; padding: 28px 42px 32px; }
+#offline .storage-context { display: flex; align-items: center; justify-content: space-between; color: #c6c5bf; font: 400 29px/1.2 'Mono','CJK',sans-serif; }
+#offline .memory-slots { display: flex; gap: 9px; margin: 26px 0 38px; height: 13px; }
+#offline .memory-slots i { display: block; flex: 1; background: #4f4f4d; }
+#offline .record-content { padding: 0 0 38px; }
+#offline .data-label, #sync .data-label { font: 400 29px/1.3 'CJK',sans-serif; }
+#offline .data-label { color: #c6c5bf; }
+#offline .record-content h3 { font: 500 85px/1.2 'CJK',sans-serif; margin: 10px 0 34px; }
+#offline .local-note { display: flex; align-items: baseline; gap: 33px; }
+#offline .note-key { color: #c6c5bf; font: 400 29px 'CJK',sans-serif; }
+#offline .note-letters { font: 400 45px/1.3 'CJK',sans-serif; }
+#offline .note-letters b { display: inline-block; font: inherit; }
+#offline .local-save { border-top: 2px solid #494946; padding-top: 26px; display: flex; align-items: center; gap: 15px; font: 400 30px/1.2 'CJK',sans-serif; }
+#offline .save-light { width: 15px; height: 15px; background: var(--paper); }
+#sync .sync-body { display: flex; flex-direction: column; justify-content: center; gap: 37px; }
+#sync .sync-lead { display: flex; flex-direction: column; gap: 19px; }
+#sync .data-title { font-size: 91px; }
+#sync .data-copy { font-size: 31px; }
+#sync .sync-diagram { display: grid; grid-template-columns: .87fr 212px 1fr; align-items: center; }
+#sync .source-fields { height: 350px; display: grid; align-content: space-between; }
+#sync .source-row { padding: 18px 0 18px 0; border-top: 2px solid #74736f; }
+#sync .source-row p { font: 400 28px/1.2 'Grotesk','CJK',sans-serif; display: flex; align-items: baseline; gap: 24px; }
+#sync .source-row p span { font-family: 'CJK',sans-serif; color: #575753; }
+#sync .source-row strong { display: block; margin-top: 12px; font: 500 50px/1.22 'CJK',sans-serif; }
+#sync .field-lines { display: block; width: 212px; height: 350px; color: #686864; }
+#sync .field-lines path { stroke-dasharray: 1; }
+#sync .merged-fields { padding: 43px 44px; color: var(--paper); background: var(--ink); }
+#sync .merged-fields .data-label { color: #c6c5bf; }
+#sync .merged-fields h3 { font: 500 70px/1.25 'CJK',sans-serif; margin: 15px 0 18px; }
+#sync .merged-note { display: flex; align-items: baseline; gap: 22px; font: 400 30px 'CJK',sans-serif; }
+#sync .merged-note strong { font: 400 41px 'CJK',sans-serif; }
+#sync .sync-choice { padding-top: 25px; border-top: 2px solid #a09f9a; font: 400 30px/1.35 'CJK',sans-serif; }
+#recover .recovery-flow { display: grid; }
+#recover .recovery-row { display: flex; align-items: baseline; gap: 28px; padding: 33px 0 35px; border-top: 2px solid #656560; }
+#recover .restore-icon { color: #bbbcb6; font: 400 46px/1 'CJK',sans-serif; width: 58px; flex-shrink: 0; text-align: center; }
+#recover .recovery-row h3 { font: 500 51px/1.25 'CJK',sans-serif; }
+#recover .recovery-row p { margin-top: 14px; font: 400 28px/1.45 'CJK',sans-serif; color: #c6c5bf; }
+#recover .backup-ext { color: var(--paper); font: 400 29px/1 'Mono',monospace; }
+#recover .recover-body {grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-content:center;gap:48px 92px}
+#recover .data-intro {grid-area:1/1}
+#recover .recovery-flow {grid-area:1/2/3/3}
+.history-shot {grid-area:2/1;margin:0}
+.history-shot figcaption {margin-bottom:16px;font:25px/1.3 Mono,CJK,monospace;color:#c6c5bf}
+.history-shot img {display:block;width:100%}

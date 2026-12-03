@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.7.5",
+  "version": "1.7.7+1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "host": "vite preview --host",
     "package:release": "node scripts/package-release.mjs",
+    "test:audit": "node --test scripts/regression/*.test.mjs scripts/regression/recurrence-dates.mjs",
+    "posttest": "npm run test:audit",
     "test": "node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs --test tests/storage/*.test.ts tests/pwa/*.test.ts tests/reminders/*.test.ts tests/ui/*.test.ts tests/sync/*.test.ts",
     "test:windows-sync": "node scripts/verify-windows-sync.mjs"
   },

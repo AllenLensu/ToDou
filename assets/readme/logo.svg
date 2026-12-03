@@ -3,8 +3,8 @@
     :root { color: #111111; }
     @media (prefers-color-scheme: dark) { :root { color: #f4f4f0; } }
   </style>
-  <title>ToDou</title>
-  <desc>单色点阵方格标记</desc>
+  <title id="title">ToDou</title>
+  <desc id="desc">单色点阵方格标记</desc>
   <g fill="currentColor">
     <rect x="6" y="6" width="8" height="8"/>
     <rect x="16" y="6" width="8" height="8"/>
