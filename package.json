@@ -1,15 +1,18 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.7.7+1",
+  "version": "1.7.7+2",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "vue-tsc -b",
     "build": "node scripts/build-target.mjs",
     "preview": "vite preview",
     "host": "vite preview --host",
     "package:release": "node scripts/package-release.mjs",
-    "test:audit": "node --test scripts/regression/*.test.mjs scripts/regression/recurrence-dates.mjs",
+    "test:audit": "node --test scripts/regression/*.test.mjs scripts/regression/recurrence-dates.mjs && node scripts/check-invariants.mjs",
+    "test:verify": "node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs --test scripts/verify-sync-checkpoints.mjs scripts/verify-independent-backups.mjs scripts/verify-pending-sync.mjs scripts/verify-task-date-integrity.mjs && node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs scripts/verify-permanent-deletion.mjs && node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs scripts/verify-shared-restore.mjs && node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs scripts/verify-task-templates.mjs && node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs scripts/verify-taxonomy.mjs",
+    "test:consistency": "node scripts/verify-cross-repo-consistency.mjs",
     "posttest": "npm run test:audit",
     "test": "node --experimental-strip-types --experimental-loader ./tests/resolve-ts-loader.mjs --test tests/storage/*.test.ts tests/pwa/*.test.ts tests/reminders/*.test.ts tests/ui/*.test.ts tests/sync/*.test.ts",
     "test:windows-sync": "node scripts/verify-windows-sync.mjs"

@@ -6,7 +6,9 @@ import { getLocale, t } from '../../../shared/i18n'
 // 检查项和任务关联不随快照回滚；恢复为完成状态时，存储层仍可能按完成策略联动子项。
 import { describeRecurrence } from '../recurrence/recurrence'
 import { historyLabel } from './historyLabel'
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { useDetailRowMotion } from '../../../shared/ui/useDetailRowMotion'
+import { useDisclosureMotion } from '../../../shared/ui/useDisclosureMotion'
 import { isHistoryTextField, type HistoryTextField, type TaskHistoryEntry } from './historyModel'
 import { type Task } from '../taskModel'
 import { type Category, type Tag } from '../../tags/taxonomyModel'
@@ -25,20 +27,24 @@ const emit = defineEmits<{
   restore: [entry: TaskHistoryEntry, field?: HistoryTextField]
 }>()
 
+const isOpen = shallowRef(false)
+const historyHeadingId = useId()
+const historyBodyId = useId()
+const historyToggle = useTemplateRef<HTMLButtonElement>('historyToggle')
 const reviewing = shallowRef<string | null>(null)
 const previewHeading = useTemplateRef<HTMLElement>('previewHeading')
 let previewTrigger: HTMLButtonElement | null = null
 watch(() => props.current?.id, () => { reviewing.value = null })
 const selected = computed(() => props.entries.find(e => e.id === reviewing.value))
 const fieldKeys = [
-  'title', 'notes', 'url', 'status', 'priority', 'dueAt', 'remindAt',
+  'title', 'notes', 'url', 'status', 'priority', 'planDay', 'dueAt', 'remindAt',
   'tagIds', 'categoryId', 'parentTaskId', 'completionStrategy',
   'recurrenceRule', 'recurrenceSeriesId', 'occurrenceAt', 'reminderSettings', 'deletedAt',
 ] as const
 type Field = typeof fieldKeys[number]
 const fieldLabels = computed<Record<Field, string>>(() => ({
   title: t('标题'), notes: t('备注'), url: t('链接'), status: t('状态'), priority: t('优先级'),
-  dueAt: t('截止时间'), remindAt: t('提醒时间'), tagIds: t('标签'), categoryId: t('旧版分类'),
+  planDay: t('计划日期'), dueAt: t('截止时间'), remindAt: t('提醒时间'), tagIds: t('标签'), categoryId: t('旧版分类'),
   parentTaskId: t('父任务'), completionStrategy: t('完成策略'), recurrenceRule: t('重复规则'),
   recurrenceSeriesId: t('重复系列'), occurrenceAt: t('期次时间'), reminderSettings: t('提醒设置'),
   deletedAt: t('删除时间'),
@@ -94,20 +100,49 @@ function confirm() {
   closePreview()
 }
 
-function prepareRowLeave(row: Element) {
-  if (row.contains(document.activeElement)) row.closest('details')?.querySelector('summary')?.focus({ preventScroll: true })
-  row.setAttribute('inert', '')
+const panel = useTemplateRef<HTMLElement>('panel')
+const body = useTemplateRef<HTMLElement>('historyBody')
+const { toggle } = useDisclosureMotion()
+
+function toggleHistory(event: MouseEvent) {
+  const expanded = !isOpen.value
+  toggle(event, panel.value!, () => body.value, expanded, () => { isOpen.value = expanded })
 }
+
+function prepareRowLeave(row: Element) {
+  if (typeof document !== 'undefined' && row.contains(document.activeElement)) historyToggle.value?.focus({ preventScroll: true })
+}
+
+const rowMotion = useDetailRowMotion({
+  items: () => props.entries,
+  itemKey: entry => (entry as TaskHistoryEntry).id,
+  resolveList: () => panel.value?.querySelector<HTMLElement>('.history-list') ?? null,
+  resolvePanel: () => panel.value,
+  resetKey: () => props.current?.id ?? '',
+  enabled: () => isOpen.value,
+  onFocusBeforeLeave: prepareRowLeave,
+})
 </script>
 
 <template>
-  <details class="history-panel tw:max-w-[680px] tw:mt-section" :aria-label="t('修改历史')">
-    <summary class="section-heading history-heading history-summary tw:mb-md tw:min-h-[44px] tw:cursor-pointer tw:list-none tw:[&::-webkit-details-marker]:hidden tw:[.history-panel:not([open])_&]:mb-0 tw:[&:hover_h2]:text-text-display tw:flex tw:justify-between tw:items-start tw:gap-md">
-      <h2 class="tw:text-text-display tw:text-body tw:font-normal tw:tracking-[-.02em] tw:leading-[1.2]">{{ t('修改历史') }}</h2>
-      <span class="save-hint tw:font-data tw:tracking-[.08em] tw:uppercase tw:text-dim tw:text-label"><span class="history-toggle" aria-hidden="true"></span>{{ t('{0} 条记录', entries.length) }}</span>
-    </summary>
-    <TransitionGroup appear name="detail-row" tag="div" class="history-list tw:grid tw:gap-px" @before-leave="prepareRowLeave">
-      <div v-for="entry in entries" :key="entry.id" class="detail-motion-row">
+  <section ref="panel" class="history-panel tw:max-w-[680px] tw:mt-section" :data-open="isOpen ? 'true' : undefined" :aria-labelledby="historyHeadingId">
+    <h2 :id="historyHeadingId" class="tw:m-0 tw:text-subheading tw:font-medium">
+      <button
+        ref="historyToggle"
+        type="button"
+        class="section-heading history-heading history-summary tw:w-full tw:border-0 tw:bg-transparent tw:p-0 tw:text-left tw:min-h-[44px] tw:cursor-pointer tw:flex tw:justify-between tw:items-center tw:gap-md"
+        :class="{ 'tw:mb-md': isOpen }"
+        :aria-expanded="isOpen"
+        :aria-controls="historyBodyId"
+        @click="toggleHistory"
+      >
+        <span class="tw:text-text-display tw:text-subheading tw:font-medium tw:tracking-[-.025em] tw:leading-[1.3]">{{ t('修改历史') }}</span>
+        <span class="save-hint tw:font-data tw:tracking-[.08em] tw:uppercase tw:text-dim tw:text-label"><span class="history-toggle" aria-hidden="true"></span>{{ t('{0} 条记录', entries.length) }}</span>
+      </button>
+    </h2>
+    <div :id="historyBodyId" ref="historyBody" :hidden="!isOpen">
+    <TransitionGroup :css="false" tag="div" class="history-list tw:grid tw:gap-px" @enter="rowMotion.enter" @before-leave="rowMotion.beforeLeave" @leave="rowMotion.leave">
+      <div v-for="entry in entries" :key="entry.id" :data-detail-row-key="entry.id" class="detail-motion-row">
         <article class="history-row tw:flex tw:items-center tw:justify-between tw:gap-sm tw:py-[10px] tw:px-0 tw:border-0 tw:border-b tw:border-solid tw:border-line">
           <div class="tw:grid tw:gap-[5px]">
             <strong class="tw:text-body tw:font-normal">{{ historyLabel(entry.operation) }}</strong>
@@ -126,7 +161,7 @@ function prepareRowLeave(row: Element) {
           <dt class="history-diff-label">{{ change.label }}</dt>
           <dd class="history-diff-value">
             <span><span class="history-before">{{ change.from }} → </span>{{ change.to }}</span>
-            <button v-if="isHistoryTextField(change.key)" type="button" class="action-button is-quiet"
+            <button v-if="isHistoryTextField(change.key)" type="button" class="button button-link"
               :disabled="!canRestoreField" :aria-label="t('取回此字段：{0}', change.label)"
               @click="emit('restore', selected, change.key)">{{ t('取回此字段') }}</button>
           </dd>
@@ -137,11 +172,12 @@ function prepareRowLeave(row: Element) {
       <p>{{ t('检查项和关联任务保留现状。恢复为已完成时，父任务的完成策略仍会作用于子项。') }}</p>
       <p v-if="!canRestore">{{ t('请先保存当前修改，再确认恢复。') }}</p>
       <div class="tw:flex tw:flex-wrap tw:gap-xs">
-        <button type="button" class="action-button is-primary" :disabled="!canRestore" @click="confirm">{{ t('确认恢复此版本') }}</button>
-        <button type="button" class="action-button" @click="closePreview">{{ t('取消') }}</button>
+        <button type="button" class="button button-primary" :disabled="!canRestore" @click="confirm">{{ t('确认恢复此版本') }}</button>
+        <button type="button" class="button button-quiet" @click="closePreview">{{ t('取消') }}</button>
       </div>
     </section>
-  </details>
+    </div>
+  </section>
 </template>
 
 <style scoped>

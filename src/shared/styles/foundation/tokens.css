@@ -19,7 +19,6 @@
   --dim: #828282;
   --accent: #d71921;
   --accent-text: #f0434a;
-  --accent-subtle: rgba(215, 25, 33, .15);
   --success: #4a9e5c;
   --warning: #d4a843;
   --interactive: #e8e8e8;
@@ -39,13 +38,17 @@
   --space-xl: 48px;
   --space-2xl: 64px;
   --space-section: 56px;
-  /* Nothing 动效使用短促的缓出曲线，不使用弹簧或过冲。 */
+  /* 纯透明度、颜色与边框微过渡沿用 --ease-nothing；空间位移与形变统一采用两档弹簧（micro <= 6%、glide <= 1%）。 */
   --motion-fast: 150ms;
   --motion-base: 220ms;
   --motion-slow: 320ms;
   --ease-nothing: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-out: var(--ease-nothing);
   --ease-standard: var(--ease-nothing);
+  --motion-spring-micro-duration: 380ms;
+  --ease-spring-micro: linear(0, 0.0602 5%, 0.1996 10%, 0.37 15%, 0.5398 20%, 0.6905 25%, 0.8133 30%, 0.906 35%, 0.9709 40%, 1.0123 45%, 1.0352 50%, 1.0448 55%, 1.0454 60%, 1.0408 65%, 1.0336 70%, 1.0256 75%, 1.0181 80%, 1.0117 85%, 1.0066 90%, 1.0029 95%, 1);
+  --motion-spring-glide-duration: 400ms;
+  --ease-spring-glide: linear(0, 0.0665 5%, 0.2108 10%, 0.3764 15%, 0.533 20%, 0.6664 25%, 0.7724 30%, 0.8521 35%, 0.9094 40%, 0.9486 45%, 0.9742 50%, 0.99 55%, 0.999 60%, 1.0036 65%, 1.0055 70%, 1.0057 75%, 1.0052 80%, 1.0043 85%, 1.0033 90%, 1.0025 95%, 1);
 }
 
 :root[data-font-size='extra-small'] {
@@ -107,7 +110,6 @@
   --muted: #5d5d59;
   --dim: #6b6a64;
   --accent-text: #d31820;
-  --accent-subtle: rgba(215, 25, 33, .1);
   --success: #2f7a3f;
   --warning: #8a6200;
   --interactive: #1b1b1a;
@@ -127,7 +129,6 @@
     --muted: #5d5d59;
     --dim: #6b6a64;
     --accent-text: #d31820;
-    --accent-subtle: rgba(215, 25, 33, .1);
     --success: #2f7a3f;
     --warning: #8a6200;
     --interactive: #1b1b1a;

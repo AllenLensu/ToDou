@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { t } from '../../../shared/i18n'
+import { isMotionReduced } from '../../../shared/ui/useDirectionalViewMotion'
+import { createDetailCreateMotion } from './useDetailCreateMotion'
 
 /**
  * 当前任务的详情壳层：empty 不渲染，create 只展示表单，edit 且非回收站才展示检查项和历史。
@@ -16,12 +18,120 @@ let widthQuery: MediaQueryList | undefined
 function updateColumnLayout() {
   singleColumn.value = widthQuery?.matches ?? false
 }
+const props = defineProps<{
+  mode: 'empty' | 'create' | 'edit'
+  inTrash: boolean
+  taskTitle?: string
+  formId: string
+  busy: boolean
+  saving: boolean
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const createMotion = createDetailCreateMotion()
+let lastActiveMode: 'create' | 'edit' | null = props.mode === 'empty' ? null : props.mode
+let createEntering = false
+let leaveFrame = 0
+
+watch(() => props.mode, (next, previous) => {
+  if (previous === 'empty' && next === 'create') {
+    createMotion.captureOrigin()
+    createEntering = true
+  } else if (next !== 'create') {
+    createEntering = false
+    if (previous === 'create' && next === 'edit') createMotion.stop()
+  }
+  if (next !== 'empty') lastActiveMode = next
+}, { flush: 'pre' })
+
 onMounted(() => {
+  createMotion.mount()
   widthQuery = window.matchMedia('(max-width: 820px)')
   updateColumnLayout()
   widthQuery.addEventListener('change', updateColumnLayout)
 })
-onBeforeUnmount(() => widthQuery?.removeEventListener('change', updateColumnLayout))
+let leaveTimer = 0
+let leaveWaiter: AbortController | undefined
+
+function stopLeaveWait() {
+  cancelAnimationFrame(leaveFrame)
+  leaveFrame = 0
+  clearTimeout(leaveTimer)
+  leaveTimer = 0
+  leaveWaiter?.abort()
+  leaveWaiter = undefined
+}
+
+onBeforeUnmount(() => {
+  stopLeaveWait()
+  createMotion.unmount()
+  widthQuery?.removeEventListener('change', updateColumnLayout)
+})
+
+function handleBeforeEnter(panel: Element) {
+  if (isMotionReduced()) return
+  if (createEntering) {
+    panel.setAttribute('data-create-motion', 'enter')
+  } else if (props.mode === 'edit' && singleColumn.value) {
+    panel.setAttribute('data-surface-motion', 'enter')
+  }
+}
+
+function handleEnter(panel: Element) {
+  if (!createEntering) return
+  createEntering = false
+  createMotion.playEnter(panel)
+}
+
+function handleLeave(panel: Element, done: () => void) {
+  stopLeaveWait()
+  if (lastActiveMode === 'create') {
+    lastActiveMode = null
+    createMotion.playLeave(panel, done)
+    return
+  }
+  lastActiveMode = null
+  if (isMotionReduced() || typeof panel.getAnimations !== 'function') {
+    done()
+    return
+  }
+  let finished = false
+  const complete = () => {
+    if (finished) return
+    finished = true
+    stopLeaveWait()
+    done()
+  }
+  leaveFrame = requestAnimationFrame(() => {
+    leaveFrame = 0
+    if (panel.getAttribute('data-surface-motion') === 'leave') {
+      leaveWaiter = new AbortController()
+      panel.addEventListener('todou-detail-leave-done', complete, { once: true, signal: leaveWaiter.signal })
+      leaveTimer = window.setTimeout(complete, 520)
+      return
+    }
+    const cssAnimations = panel.getAnimations().filter(animation => animation.playState === 'running')
+    if (!cssAnimations.length) {
+      complete()
+      return
+    }
+    void Promise.allSettled(cssAnimations.map(animation => animation.finished)).then(complete)
+  })
+}
+
+function handleEnterCancelled() {
+  createEntering = false
+  createMotion.stop()
+}
+
+function handleLeaveCancelled() {
+  stopLeaveWait()
+  createMotion.stop()
+  finishLeave()
+}
 
 function focusChecklist() {
   focusVisible(document.getElementById(checklistTitleId))
@@ -40,30 +150,19 @@ function prepareLeave(panel: Element) {
   // 淡出期间保留详情位置，让焦点先回到列表。
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
   if (preference.matches) return
+  if (lastActiveMode === 'create') panel.setAttribute('data-create-motion', 'leave')
+  else if (lastActiveMode === 'edit' && singleColumn.value) panel.setAttribute('data-surface-motion', 'leave')
   panel.classList.add('task-detail-exiting')
   leaveListener = new AbortController()
   preference.addEventListener('change', () => panel.classList.remove('task-detail-exiting'), { signal: leaveListener.signal })
 }
-
-defineProps<{
-  mode: 'empty' | 'create' | 'edit'
-  inTrash: boolean
-  taskTitle?: string
-  formId: string
-  busy: boolean
-  saving: boolean
-}>()
-
-const emit = defineEmits<{
-  close: []
-}>()
 </script>
 
 <template>
-  <Transition name="task-detail" @before-leave="prepareLeave" @after-leave="finishLeave">
+  <Transition name="task-detail" @before-enter="handleBeforeEnter" @enter="handleEnter" @enter-cancelled="handleEnterCancelled" @before-leave="prepareLeave" @leave="handleLeave" @after-leave="finishLeave" @leave-cancelled="handleLeaveCancelled">
     <section v-if="mode !== 'empty'" :id="WORKSPACE_DETAIL_ID" class="editor-column task-detail tw:flex tw:flex-col tw:min-h-0 tw:pt-lg tw:le-820:pt-sm" :aria-labelledby="DETAIL_HEADING_ID">
       <div class="section-heading editor-heading tw:flex tw:shrink-0 tw:justify-between tw:items-baseline tw:gap-md tw:mb-xs tw:le-820:flex-col tw:le-820:items-stretch tw:le-820:gap-xs">
-        <h2 :id="DETAIL_HEADING_ID" class="tw:min-w-0 tw:text-text-display tw:text-body tw:font-normal tw:tracking-[-.02em] tw:leading-[1.2]" tabindex="-1">
+        <h2 :id="DETAIL_HEADING_ID" class="tw:min-w-0 tw:text-text-display tw:text-subheading tw:font-medium tw:tracking-[-.025em] tw:leading-[1.3]" tabindex="-1">
           <template v-if="mode === 'edit' && taskTitle">
             <span class="editor-heading-short tw:le-820:hidden">{{ t('编辑任务') }}</span>
             <span class="editor-heading-full tw:hidden tw:le-820:line-clamp-2 tw:[overflow-wrap:anywhere]" :title="taskTitle">{{ inTrash ? t('回收站 · {0}', '') : t('编辑任务 · {0}', '') }}<span data-detail-title-label>{{ taskTitle }}</span></span>
@@ -73,7 +172,7 @@ const emit = defineEmits<{
         <div class="tw:flex tw:shrink-0 tw:flex-wrap tw:items-center tw:gap-xs">
           <div ref="compactActions" class="tw:contents"></div>
           <button v-if="mode === 'edit' && !inTrash && !singleColumn" type="button" :aria-controls="checklistTitleId"
-            class="touch-target tw:min-h-[44px] tw:px-xs tw:border-0 tw:bg-transparent tw:text-muted tw:text-label tw:underline tw:whitespace-nowrap tw:hover:text-text-display"
+            class="button button-link touch-target tw:whitespace-nowrap"
             @click="focusChecklist">{{ t('添加检查项') }}</button>
           <button class="button button-quiet touch-target" type="button" :aria-label="t('关闭任务详情，返回列表')" :title="t('返回列表（Esc）')" @click="emit('close')">{{ t('返回') }}</button>
         </div>

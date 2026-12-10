@@ -6,7 +6,7 @@ export interface SelectOption {
 }
 </script>
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from 'vue'
+import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { t } from '../i18n'
 import { useMeasuredWindow } from './useMeasuredWindow'
 
@@ -17,9 +17,13 @@ const props = defineProps<{
   activeIndex: number
   selectedValue: string
   virtual: boolean
+  open: boolean
+  keyboard: boolean
 }>()
 const emit = defineEmits<{ choose: [option: SelectOption] }>()
 const host = useTemplateRef<HTMLElement>('host')
+const listbox = useTemplateRef<HTMLElement>('listbox')
+const ready = shallowRef(false)
 const keyFor = (option: SelectOption, index: number) => option.value + '-' + index
 const measured = props.virtual ? useMeasuredWindow({
   items: () => props.options, key: keyFor, host, estimatedHeight: 44,
@@ -41,11 +45,21 @@ function reveal(index: number) {
   if (measured) measured.reveal(keyFor(option, index))
   else document.getElementById(props.id + '-option-' + index)?.scrollIntoView({ block: 'nearest' })
 }
-onMounted(() => reveal(props.activeIndex))
-defineExpose({ reveal })
+function shutterTransition() {
+  return listbox.value?.getAnimations?.().find(animation =>
+    (animation as CSSTransition).transitionProperty === 'clip-path')
+}
+onMounted(() => {
+  reveal(props.activeIndex)
+  // 挂载时只读取一次起始裁切，让不支持 @starting-style 的 WebView 也能从触发器边缘展开。
+  if (listbox.value && typeof getComputedStyle === 'function') getComputedStyle(listbox.value).clipPath
+  ready.value = true
+})
+defineExpose({ reveal, shutterTransition })
 </script>
 <template>
-  <div :id="id" class="nothing-input-select-menu tw:absolute tw:z-[30] tw:top-[calc(100%+8px)] tw:right-0 tw:left-0 tw:max-h-[280px] tw:m-0 tw:py-2xs tw:px-0 tw:overflow-y-auto tw:border tw:border-solid tw:border-control-border tw:rounded-[8px] tw:bg-surface-raised tw:text-text tw:list-none tw:font-data tw:text-body tw:font-normal tw:leading-[normal] tw:overscroll-contain" role="listbox" :aria-label="label">
+  <div ref="listbox" :id="id" class="nothing-input-select-menu tw:absolute tw:z-[30] tw:top-[calc(100%+8px)] tw:right-0 tw:left-0 tw:max-h-[280px] tw:m-0 tw:py-2xs tw:px-0 tw:overflow-y-auto tw:border tw:border-solid tw:border-control-border tw:rounded-[8px] tw:bg-surface-raised tw:text-text tw:list-none tw:font-data tw:text-body tw:font-normal tw:leading-[normal] tw:overscroll-contain" role="listbox" :aria-label="label"
+    :inert="!open || undefined" :aria-hidden="!open || undefined" :data-revealed="ready && open || undefined" :data-keyboard="keyboard || undefined">
     <ul ref="host" role="presentation" class="tw:relative tw:m-0 tw:p-0 tw:list-none" :style="measured?.padding.value">
       <li
         v-for="{ item: option, index, top } in rows"
@@ -56,8 +70,8 @@ defineExpose({ reveal })
         class="nothing-input-select-option tw:relative tw:flex tw:items-center tw:min-h-[44px] tw:border-l-[2px] tw:[border-left-style:solid] tw:py-[10px] tw:pr-[13px] tw:[overflow-wrap:anywhere] tw:[transition:background-color_var(--motion-fast)_var(--ease-out),border-color_var(--motion-fast)_var(--ease-out),color_var(--motion-fast)_var(--ease-out)]"
         :class="[
           { 'is-active': index === activeIndex, 'is-selected': option.value === selectedValue, 'is-disabled': option.disabled },
-          index === activeIndex ? 'tw:bg-surface' : '',
-          option.value === selectedValue ? 'tw:border-l-accent tw:pl-[11px] tw:text-text-display' : 'tw:border-l-transparent tw:pl-[13px]',
+          index === activeIndex ? 'tw:bg-surface tw:outline-1 tw:outline-solid tw:outline-control-border tw:outline-offset-[-1px]' : '',
+          option.value === selectedValue ? 'tw:border-l-interactive tw:pl-[11px] tw:text-text-display' : 'tw:border-l-transparent tw:pl-[13px]',
           option.disabled ? 'tw:cursor-not-allowed tw:opacity-40 tw:[&:hover]:bg-transparent' : 'tw:cursor-pointer tw:[&:hover]:bg-surface',
         ]"
         role="option"
@@ -73,3 +87,20 @@ defineExpose({ reveal })
     </ul>
   </div>
 </template>
+
+<style scoped>
+.nothing-input-select-menu {
+  --select-duration: 180ms;
+  clip-path: inset(0 0 100% 0 round 8px);
+  transition: clip-path var(--select-duration) var(--ease-spring-glide);
+}
+.nothing-input-select-menu[data-revealed] { clip-path: inset(0 0 0 0 round 8px); }
+.nothing-input-select-menu[inert] { pointer-events: none; }
+@media (max-width: 820px) {
+  .nothing-input-select-menu { --select-duration: 220ms; }
+}
+.nothing-input-select-menu[data-keyboard] { --select-duration: 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  .nothing-input-select-menu { transition: none; }
+}
+</style>

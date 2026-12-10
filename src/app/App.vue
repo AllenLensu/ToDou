@@ -5,12 +5,14 @@ import { t } from '../shared/i18n'
 import AppHeader from './shell/AppHeader.vue'
 import { useViewportKeyboard } from './shell/useViewportKeyboard'
 import AppNav from './shell/AppNav.vue'
+import { appViews } from './shell/appViews'
+import { useDirectionalViewMotion } from '../shared/ui/useDirectionalViewMotion'
+import { useDetailsMotion } from '../shared/ui/useDisclosureMotion'
 import TaskShortcutHint from './shell/TaskShortcutHint.vue'
 import DraftLeaveGuard from '../features/tasks/editor/DraftLeaveGuard.vue'
 import ChecklistPanel from '../features/checklists/ChecklistPanel.vue'
 import HistoryPanel from '../features/tasks/history/HistoryPanel.vue'
 import StatusBanner from './shell/StatusBanner.vue'
-import SyncErrorToast from '../features/sync/SyncErrorToast.vue'
 import TaskDetailPanel from '../features/tasks/editor/TaskDetailPanel.vue'
 import { useTaskTitleMotion } from '../features/tasks/editor/useTaskTitleMotion'
 import TaskTemplates from '../features/templates/TaskTemplates.vue'
@@ -35,12 +37,16 @@ import { provideTaxonomyLookup } from '../features/tags/taxonomyContext'
 import { authorizationReturnPhase } from '../features/sync/authorizationReturnLoading'
 import { focusExistingTaskDetail, focusVisible, focusWorkspaceList, useWorkspaceFocus } from './workspace/useWorkspaceFocus'
 import type { Task } from '../features/tasks/taskModel'
-import { computed, nextTick, provide, proxyRefs, shallowRef, useId } from 'vue'
+import { computed, nextTick, provide, proxyRefs, shallowRef, useId, useTemplateRef } from 'vue'
 import { checklistPreviewKey, quickReminderPreviewKey, reminderRuntimeKey, useReminderQueuePosition } from '../features/reminders/useReminderDisplay'
 
 const props = defineProps<{ returnedFromLogin?: boolean }>()
 const workspaceRefs = useTaskWorkspace(props.returnedFromLogin ? 'settings' : 'tasks')
 const workspace = proxyRefs(workspaceRefs)
+defineExpose({
+  prepareWindowHandoff: workspace.prepareWindowHandoff,
+  resumeWindowWorkspace: workspace.resumeWindowWorkspace,
+})
 
 const reminderPosition = useReminderQueuePosition(workspaceRefs.reminderQueue)
 provide(reminderRuntimeKey, workspaceRefs.reminderRuntime)
@@ -62,7 +68,7 @@ provideCloudSync({
 })
 
 usePwaShortcutHash({
-  ready: () => workspace.isDatabaseReady && !workspace.isLoading && !workspace.isNavigating &&
+  ready: () => !workspace.windowSuspended && workspace.isDatabaseReady && !workspace.isLoading && !workspace.isNavigating &&
     !workspace.isMutating && !workspace.quickAddBusy && !workspace.recoveryRequired,
   onShortcut: workspace.openShortcut,
 })
@@ -89,11 +95,12 @@ function openView(next: typeof workspace.view, cloud = false) {
 }
 
 const { busy: connectionBusy, failed: connectionFailed, message: connectionMessage, returnedToOneDrive } = useDeviceConnection()
-const connectionPanelVisible = computed(() => workspace.view === 'settings' && workspace.isDatabaseReady && !workspace.recoveryRequired)
+const connectionPanelVisible = computed(() => workspace.view === 'settings' && !workspace.recoveryRequired &&
+  (workspace.isDatabaseReady || workspace.windowSuspended))
 const returnPhase = computed(() => (connectionPanelVisible.value || workspace.view !== 'settings')
   ? 'idle'
   : authorizationReturnPhase(returnedToOneDrive.value, connectionBusy.value, connectionMessage.value))
-const canRetryDatabase = computed(() => (!workspace.isDatabaseReady || workspace.recoveryRequired) && !workspace.isLoading)
+const canRetryDatabase = computed(() => !workspace.windowSuspended && (!workspace.isDatabaseReady || workspace.recoveryRequired) && !workspace.isLoading)
 const templatesBusy = computed(() => workspace.isMutating || workspace.isNavigating || !workspace.isDatabaseReady)
 const editorBusy = computed(() => workspace.isLoading || workspace.isNavigating || workspace.isMutating)
 const taskFormId = useId()
@@ -106,8 +113,22 @@ const detailTaskTitle = computed(() => {
 const canRestoreHistory = computed(() => workspace.saveState === 'saved' && !workspace.isNavigating && !workspace.isMutating && !workspace.needsRescheduleScope)
 const hasPendingWorkspaceDraft = computed(() => workspace.hasUnsavedDrafts())
 
+const mainContent = useTemplateRef<HTMLElement>('mainContent')
+useDetailsMotion(mainContent)
 useAutoHideScrollbars()
-useTaskTitleMotion(workspaceRefs.view, workspaceRefs.detailMode, workspaceRefs.selectedId)
+useDirectionalViewMotion({
+  resolveTarget: () => mainContent.value?.querySelector<HTMLElement>(
+    workspace.view === 'settings' ? ':scope > .settings-view' : ':scope > .workspace',
+  ) ?? null,
+  active: () => workspace.view,
+  order: appViews.map(item => item.value),
+  offsetPx: 14,
+  desktopDurationMs: 200,
+  narrowDurationMs: 260,
+  keyboardDurationMs: 120,
+  startOpacity: 0.72,
+})
+useTaskTitleMotion(workspaceRefs.view, workspaceRefs.detailMode, workspaceRefs.selectedId, workspaceRefs.pendingNavigation)
 useWorkspaceFocus({
   view: workspaceRefs.view,
   entries: workspaceRefs.visibleEntries,
@@ -117,6 +138,7 @@ useWorkspaceFocus({
 })
 
 useKeyboardShortcuts({
+  suspended: workspaceRefs.windowSuspended,
   view: workspaceRefs.view,
   entries: workspaceRefs.visibleEntries,
   selectedId: workspaceRefs.selectedId,
@@ -158,16 +180,19 @@ async function openSearchResult(task: Task, target: 'list' | 'detail') {
       :has-pending-draft="hasPendingWorkspaceDraft"
       :can-retry="canRetryDatabase"
       :action-label="workspace.undoAvailable ? t('撤销') : ''"
+      :sync-error-active="workspace.isDatabaseReady && workspace.view !== 'settings'"
+      :reminding="Boolean(workspace.activeReminder)"
       @retry="workspace.retryInitialization"
       @action="workspace.undoRemove"
+      @open-sync-settings="openView('settings', true)"
     />
-    <main id="todou-main-content" @focusin="rememberDraftField" class="app-main tw:flex tw:flex-col tw:flex-1 tw:min-h-0" tabindex="-1">
+    <main id="todou-main-content" ref="mainContent" @focusin="rememberDraftField" class="app-main tw:flex tw:flex-col tw:flex-1 tw:min-h-0" tabindex="-1">
     <LocalRecoveryPanel v-if="canRetryDatabase" :recovery="workspace.localRecovery" :saving="workspace.isSaving" />
     <DraftLeaveGuard :open="Boolean(workspace.pendingNavigation)" @continue-editing="resumeDraftEditing" @discard="workspace.discardChanges" />
     <ReminderToast :event="workspace.activeReminder" :position="reminderPosition" :busy="workspace.reminderActionBusy" :notification-error="workspace.notificationError" @snooze="workspace.snoozeReminder" @snooze-until="workspace.snoozeReminderUntil" @dismiss="workspace.dismissReminder" @complete="workspace.completeReminder" />
 
     <AuthorizationReturnLoading v-if="returnPhase === 'loading'" class="tw:mt-lg" />
-    <p v-else-if="returnPhase === 'result'" class="inline-status tw:mt-lg tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em] tw:text-muted tw:[overflow-wrap:anywhere]" :class="{ error: connectionFailed }" :role="connectionFailed ? 'alert' : 'status'">{{ connectionMessage }}</p>
+    <p v-else-if="returnPhase === 'result'" class="inline-status tw:mt-lg tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em] tw:[overflow-wrap:anywhere]" :class="connectionFailed ? 'error tw:text-accent-text' : 'tw:text-muted'" :role="connectionFailed ? 'alert' : 'status'">{{ connectionMessage }}</p>
     <SettingsView
       v-if="connectionPanelVisible"
       :show-cloud="openSyncSettings || returnedToOneDrive"
@@ -217,6 +242,7 @@ async function openSearchResult(task: Task, target: 'list' | 'detail') {
         :selected-id="workspace.selectedId"
         :show-trash="workspace.showTrash"
         :is-loading="workspace.isLoading"
+        :covered-by-detail="hasTaskDetail"
         @update:search-query="workspace.setSearchQuery"
         @select-filter="workspace.changeListFilter"
         @new-task="workspace.startNewTask"
@@ -280,11 +306,5 @@ async function openSearchResult(task: Task, target: 'list' | 'detail') {
     </section>
     <TaskShortcutHint v-if="workspace.view !== 'settings' && !workspace.isLoading && workspace.visibleEntries.length" :show-trash="workspace.showTrash" />
     </main>
-
-    <SyncErrorToast
-      v-if="workspace.isDatabaseReady"
-      :active="workspace.view !== 'settings'"
-      @settings="openView('settings', true)"
-    />
   </div>
 </template>

@@ -19,12 +19,13 @@ export async function synchronizeDevice(
     // 存储先固定在途字段版本及恢复代次；重试沿用原批次，不夹带之后的新编辑。
     const { changes, seen, generation, restoreId } = await store.prepareFieldSync(scope)
     const files = await directoryForRestore(guarded, restoreId)
-    const { incoming, acknowledged } = await exchangeTaskFields(files, seen, changes)
+    const { incoming, acknowledged, checkpoint } = await exchangeTaskFields(files, seen, changes,
+      name => store.readFieldSyncReceipt(scope, name))
     checkConnection()
     await commit(async () => {
       checkConnection()
       // 传回实际发送的 changes，而非此刻最新值；只清除已确认版本，保留在途新改动。
-      await store.finishFieldSync(scope, incoming, changes, acknowledged, generation)
+      await store.finishFieldSync(scope, incoming, changes, acknowledged, generation, checkpoint)
     }, incoming.length > 0)
   }
   await exchange()

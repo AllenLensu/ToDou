@@ -36,7 +36,7 @@
   height: 4px;
   margin-left: -2px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--text-display);
   content: '';
 }
 .nothing-picker-day.is-selected::before {
@@ -61,34 +61,15 @@
   bottom: 8px;
   left: 0;
   width: 2px;
-  background: var(--accent);
+  background: var(--interactive);
   content: '';
   transform: scaleY(0);
   transition: transform var(--motion-fast) var(--ease-out);
 }
 .nothing-picker-time-item.is-selected::before { transform: scaleY(1); }
 .nothing-picker-panel { position: fixed; z-index: 30; top: calc(100% + 8px); left: 0; }
-/* Vue 过渡类控制面板沿触发器方向揭幕、关闭时淡出；选中日淡入及跨月方向动画保留独立关键帧。
- * 减弱动效由 motion.css 统一覆盖，组件同时停用时间列的平滑滚动。 */
-.nothing-picker-panel-enter-active { animation: nothing-picker-shutter var(--motion-base) var(--ease-out) both; }
-.nothing-picker-panel-enter-active.is-above { animation-name: nothing-picker-shutter-up; }
-.nothing-picker-panel-leave-active { transition: opacity var(--motion-fast) var(--ease-out); }
-.nothing-picker-panel-leave-to { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .nothing-picker-panel-leave-active { visibility: hidden; }
-}
-
-@keyframes nothing-picker-shutter {
-  from { opacity: 0; clip-path: inset(0 0 100% 0 round 8px); }
-  60% { opacity: 1; }
-  to { opacity: 1; clip-path: inset(0 0 0 0 round 8px); }
-}
-
-@keyframes nothing-picker-shutter-up {
-  from { opacity: 0; clip-path: inset(100% 0 0 0 round 8px); }
-  60% { opacity: 1; }
-  to { opacity: 1; clip-path: inset(0 0 0 0 round 8px); }
-}
+.nothing-picker-panel[inert] { pointer-events: none; }
+.nothing-picker-grip { display: none; }
 
 @keyframes nothing-picker-fill {
   from { opacity: 0; }
@@ -105,7 +86,7 @@
   to { opacity: 1; transform: none; }
 }
 
-/* 600px 及以下 placePanel 清空内联几何，交由这里固定到底部，并统一改为向上揭幕。
+/* 600px 及以下 placePanel 清空内联几何，交由这里固定到底部。
  * 同时缩短日历旁的时间列；仅时间模式仍沿用上方独立高度，居中留白随高度变量重算。 */
 @media (max-width: 600px) {
   .nothing-picker-panel,
@@ -113,7 +94,16 @@
   .nothing-picker-panel.is-align-end {
     position: fixed; top: auto; right: 0; bottom: 0; left: 0;
   }
-  .nothing-picker-panel::before {
+  .nothing-picker-grip {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 24px;
+    touch-action: none;
+    cursor: grab;
+  }
+  .nothing-picker-grip:active { cursor: grabbing; }
+  .nothing-picker-grip::before {
     position: absolute;
     top: 8px;
     left: 50%;
@@ -124,8 +114,6 @@
     background: var(--line-visible);
     content: '';
   }
-  .nothing-picker-panel-enter-active,
-  .nothing-picker-panel-enter-active.is-above { animation-name: nothing-picker-shutter-up; }
   .nothing-picker-day::before { inset: 2px calc(50% - 20px); }
   .nothing-picker-calendar + .nothing-picker-time .nothing-picker-time-column { --drum-height: 144px; }
 }

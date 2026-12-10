@@ -8,7 +8,7 @@ export function createChecklistEditDraft(item?: ChecklistItem): ChecklistEditDra
   const original = { title: item?.title ?? '', notes: item?.notes ?? '', remindAt: item?.remindAt ?? null,
     recurrenceMode: item?.recurrenceMode ?? 'independent', recurrenceRule: item?.recurrenceRule ?? '' }
   return { ...original, original, remindAt: toLocalDateTime(original.remindAt), editing: false, saving: false,
-    rescheduleScope: '', titleError: '', reminderError: '' }
+    rescheduleScope: '', titleError: '', reminderError: '', rescheduleScopeError: '' }
 }
 
 /** A reminder-only change needs an explicit scope within an active independent series. */

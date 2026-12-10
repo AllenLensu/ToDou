@@ -31,4 +31,5 @@ export default {
   '请输入 5–1440 分钟的整数，尚未保存': 'Enter a whole number from 5 to 1,440 minutes. Changes have not been saved.',
   '[已保存主题]': '[Theme saved]',
   '单键快捷键': 'Single-key shortcuts',
+  '快捷键': 'Shortcuts',
 } as const

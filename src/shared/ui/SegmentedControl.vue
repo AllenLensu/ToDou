@@ -45,7 +45,7 @@ function move(index: number, delta: number) {
 
 <template>
   <div ref="group" class="segmented tw:inline-flex tw:w-fit tw:max-w-full tw:p-[2px] tw:border tw:border-solid tw:border-control-border tw:rounded-[999px] tw:gap-[2px]" :class="{ 'segmented-compact': size === 'compact', 'segmented-spring': spring, 'segmented-single-line': singleLine }" role="radiogroup" :aria-label="label">
-    <span v-if="spring && hasSelection" ref="track" class="segment-track" aria-hidden="true"><span class="segment-thumb" /></span>
+    <span v-if="spring && hasSelection" ref="track" class="segment-track" aria-hidden="true"><span class="segment-thumb-fill" /><span class="segment-thumb" /></span>
     <button
       v-for="(option, index) in options"
       :key="option.value"
@@ -87,7 +87,7 @@ function move(index: number, delta: number) {
   .segmented-single-line .segmented-option { padding-inline: 2px; }
 }
 /* A horizontal thumb cannot identify selections on a second row. */
-.segmented-wrapped { border-radius: var(--space-sm); }
+.segmented-wrapped { border-radius: min(var(--space-sm), 16px); }
 .segmented-wrapped .segmented-option { flex-grow: 1; }
 .segmented-wrapped :is(.segment-track, .segment-ink) { visibility: hidden; }
 .segmented-wrapped .segmented-option[aria-checked='true'] { background: var(--text-display); color: var(--bg); }
@@ -103,13 +103,20 @@ function move(index: number, delta: number) {
   border-radius: inherit;
   pointer-events: none;
 }
+.segment-thumb-fill {
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: var(--track-width, 0px);
+  background: var(--text-display);
+  clip-path: inset(0 max(0px, calc(var(--track-width, 0px) - var(--thumb-x, 0px) - var(--thumb-width, 0px))) 0 max(0px, var(--thumb-x, 0px)) round 999px);
+}
 .segment-thumb {
   position: absolute;
   inset: 2px auto 2px 0;
-  width: var(--thumb-width, 0px);
-  transform: translateX(var(--thumb-x, 0px));
-  border-radius: inherit;
-  background: var(--text-display);
+  width: 1px;
+  transform-origin: 0 50%;
+  transform: translateX(var(--thumb-x, 0px)) scaleX(var(--thumb-scale, 0));
+  background: transparent;
 }
 .segmented-spring .segmented-option { position: relative; }
 /* 文字仅在滑块覆盖的区域反色，移动途中仍能读清每个选项。 */

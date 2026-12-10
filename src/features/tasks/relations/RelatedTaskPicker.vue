@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { getLocale, t } from '../../../shared/i18n'
 import { statusLabel } from '../taskLabels'
 import type { Task } from '../taskModel'
@@ -15,6 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const pageSize = 30
+const field = useTemplateRef<HTMLElement>('field')
 const search = shallowRef('')
 const limit = shallowRef(pageSize)
 watch(() => props.selectedId, () => {
@@ -63,16 +64,44 @@ function taskDetail(task: Task) {
   return (counts.get(JSON.stringify([task.title, summary])) ?? 0) > 1 ? summary + ' · #' + task.id.slice(-8) : summary
 }
 
-function setRelatedTask(taskId: string, event: Event) {
+function targetAfterRemoval(container: HTMLElement, index: number) {
+  const boxes = container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+  let before = Math.min(index, boxes.length - 1)
+  let after = before + 1
+  while (before >= 0 || after < boxes.length) {
+    for (const box of [boxes[before], boxes[after]]) {
+      if (!box) continue
+      const rect = box.getBoundingClientRect()
+      // Hit testing includes the picker, the scrollable detail panel and the viewport.
+      if (box.ownerDocument.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === box) return box
+    }
+    before--
+    after++
+  }
+  return container.querySelector<HTMLInputElement>('input[type="search"]')
+}
+
+async function setRelatedTask(taskId: string, event: Event) {
+  const input = event.target as HTMLInputElement
+  const page = input.ownerDocument
+  const editedId = props.selectedId
+  const index = page?.activeElement === input ? displayedTasks.value.findIndex(task => task.id === taskId) : -1
   const next = new Set(relatedTaskIds.value)
-  if ((event.target as HTMLInputElement).checked) next.add(taskId)
+  if (input.checked) next.add(taskId)
   else next.delete(taskId)
   relatedTaskIds.value = [...next]
+
+  if (index < 0) return
+  await nextTick()
+  if (!field.value || props.selectedId !== editedId || page.activeElement !== page.body || !page.hasFocus()) return
+  // Moving a keyed row can release its checkbox focus. A filtered-out row leaves its place to its neighbor.
+  const target = input.isConnected ? input : targetAfterRemoval(field.value, index)
+  target?.focus({ preventScroll: true })
 }
 </script>
 
 <template>
-  <div class="field tw:grid tw:gap-xs tw:mb-md">
+  <div ref="field" class="field tw:grid tw:gap-xs tw:mb-md">
     <span class="field-label tw:text-muted tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.06em] tw:uppercase">{{ t('关联任务') }}</span>
     <NothingInput v-model="search" :label="t('搜索关联任务')" show-label type="search" @keydown.enter.prevent />
     <small class="field-help tw:text-dim tw:text-label" role="status">{{ t('已关联 {0} 项 · 待选 {1} / {2}', selectedTasks.length, visibleTasks.length, matchingTasks.length) }}</small>

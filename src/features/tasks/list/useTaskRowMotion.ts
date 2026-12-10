@@ -1,16 +1,18 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { createUnderdampedSpring } from '../../../shared/ui/underdampedSpring'
+import { SPRING_SPECS, stepMicroSpring } from '../../../shared/ui/underdampedSpring'
 import type { Task } from '../taskModel'
 
 type ListHost = Readonly<Ref<HTMLElement | null>>
 type ListView = 'tasks' | 'trash'
 type TaskLists = Record<ListView, readonly Task[]> & { view: ListView }
 
-const stepSpring = createUnderdampedSpring(400, 24)
+const stepSpring = stepMicroSpring
+const microDurationMs = SPRING_SPECS.micro.durationMs
+const microDurationSeconds = microDurationMs / 1000
 const enterOffset = 16
 const exitOffset = -20
 const enterFrames = Array.from({ length: 28 }, (_, index) => {
-  const y = index === 27 ? 0 : stepSpring(enterOffset, 0, 0, index * 0.44 / 27).position
+  const y = index === 27 ? 0 : stepSpring(enterOffset, 0, 0, index * microDurationSeconds / 27).position
   return { translate: `0 ${y}px`, opacity: Math.min(1, 1 - y / enterOffset) }
 })
 
@@ -63,7 +65,7 @@ export function useTaskRowMotion(
     const positions = new Map<HTMLElement, number>()
     for (const { host } of hosts) {
       const list = host.value
-      const viewport = list?.parentElement?.getBoundingClientRect()
+      const viewport = (list?.closest('.results-panel') ?? list?.parentElement)?.getBoundingClientRect()
       if (!list || !viewport?.width) continue
       const top = Math.max(0, viewport.top), bottom = Math.min(window.innerHeight, viewport.bottom)
       for (const row of list.querySelectorAll<HTMLElement>(':scope > :not([inert]) > .task-row')) {
@@ -81,7 +83,7 @@ export function useTaskRowMotion(
       const offset = from - top
       const velocity = velocities.get(row) ?? 0
       const offsets = Array.from({ length: 28 }, (_, i) =>
-        i === 27 ? 0 : stepSpring(offset, velocity, 0, i * 0.44 / 27).position)
+        i === 27 ? 0 : stepSpring(offset, velocity, 0, i * microDurationSeconds / 27).position)
       const changedTask = changed.has(row.dataset.taskId ?? '')
       if (changedTask) row.classList.add('task-status-travelling')
       // 反向抵消行位移，仅保留刚刚激活的按钮在原坐标的 44px 热区。
@@ -95,9 +97,9 @@ export function useTaskRowMotion(
         surface.setAttribute('aria-hidden', 'true')
         hit.button.append(surface)
         hit.surface = surface
-        surface.animate(offsets.map(offsetY => ({ transform: `translate(${x}px, ${y - offsetY}px)` })), { duration: 440 })
+        surface.animate(offsets.map(offsetY => ({ transform: `translate(${x}px, ${y - offsetY}px)` })), { duration: microDurationMs })
       }
-      const animation = row.animate(offsets.map(y => ({ transform: `translateY(${y}px)` })), { duration: 440 })
+      const animation = row.animate(offsets.map(y => ({ transform: `translateY(${y}px)` })), { duration: microDurationMs })
       moves.set(row, { animation, offset, velocity })
       void animation.finished.then(() => {
         if (moves.get(row)?.animation !== animation) return
@@ -207,7 +209,7 @@ export function useTaskRowMotion(
 
   function enter(element: Element, done: () => void) {
     if (!(element instanceof HTMLElement) || !added.has(element.dataset.motionTaskId ?? '') || preference?.matches) return done()
-    animate(element, enterFrames, 440, done)
+    animate(element, enterFrames, microDurationMs, done)
   }
 
   function leave(element: Element, done: () => void) {

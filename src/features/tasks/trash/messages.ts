@@ -4,4 +4,5 @@ export default {
   '[已移入回收站] {0}': '[Moved to trash] {0}',
   '[已撤销删除] {0}': '[Deletion undone] {0}',
   '[已恢复]': '[Restored]',
+  '回收站列表': 'Trash list',
 } as const

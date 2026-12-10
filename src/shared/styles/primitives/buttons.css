@@ -11,60 +11,24 @@
 .status-dot.status-waiting::after { inset: 20px; border-radius: 50%; }
 .status-dot.status-cancelled::after { inset: 21px 15px auto; height: 1px; transform: rotate(-45deg); }
 
-.action-button {
-  appearance: none;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 8px 16px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  font: 400 var(--type-label)/1.4 var(--font-data);
-  letter-spacing: .04em;
-  overflow-wrap: anywhere;
-}
-.action-button:is([aria-pressed='true'], [aria-expanded='true'], .is-primary) {
-  border-color: var(--text-display);
-  background: var(--text-display);
-  color: var(--bg);
-}
-.action-button.is-quiet {
-  padding-inline: 8px;
-  border-color: transparent;
-  color: var(--muted);
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: .2em;
-}
-.action-button.is-danger { border-color: var(--accent-text); color: var(--accent-text); }
-@media (hover: hover) {
-  .action-button:enabled:hover { border-color: currentColor; }
-}
-.action-button:enabled:active { border-color: currentColor; background: var(--surface-raised); }
-.action-button:is([aria-pressed='true'], [aria-expanded='true'], .is-primary):enabled:active {
-  background: var(--text);
-  color: var(--bg);
-}
-.action-button:disabled { opacity: .5; cursor: default; }
-
-/* 共享胶囊按钮基础类：统一主按钮、次级描边与危险语义，避免在模板中重复粘贴长工具类串。 */
+/* 统一按钮体系：主按钮、次级描边、透明边框、无框文字链与危险语义共用基础度量与热区。 */
 .button {
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2xs);
+  max-width: 100%;
   min-height: 44px;
   padding: 10px 18px;
   border-radius: 999px;
   font-family: var(--font-data);
   font-size: var(--type-label);
   font-weight: 700;
-  line-height: normal;
+  line-height: 1.3;
   letter-spacing: .06em;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition:
     opacity var(--motion-fast) var(--ease-out),
@@ -73,17 +37,17 @@
     background-color var(--motion-fast) var(--ease-out);
 }
 .button:active { opacity: 1; }
-.button:disabled { cursor: wait; opacity: .5; }
+.button:disabled { cursor: default; opacity: .5; }
 
 .button-primary {
-  border: 0;
+  border: 1px solid var(--text-display);
   background: var(--text-display);
   color: var(--bg);
 }
 @media (hover: hover) {
   .button-primary:enabled:hover { opacity: .86; }
 }
-.button-primary:enabled:active { background: var(--text); color: var(--bg); opacity: 1; }
+.button-primary:enabled:active { border-color: var(--text); background: var(--text); color: var(--bg); opacity: 1; }
 
 .button-secondary {
   border: 1px solid var(--control-border);
@@ -96,17 +60,56 @@
   color: var(--text);
 }
 @media (hover: hover) {
-  .button-quiet:enabled:hover { opacity: .78; border-color: var(--text); color: var(--text-display); }
+  .button-quiet:enabled:hover { border-color: var(--text); color: var(--text-display); }
 }
-.button-quiet:enabled:active { border-color: var(--text-display); color: var(--text-display); opacity: 1; }
+.button-quiet:enabled:active { border-color: var(--text-display); background: var(--surface-raised); color: var(--text-display); opacity: 1; }
+
+.button-quiet:is([aria-pressed='true'], [aria-expanded='true']),
+.button-secondary:is([aria-pressed='true'], [aria-expanded='true']) {
+  border-color: var(--text-display);
+  background: var(--text-display);
+  color: var(--bg);
+}
+@media (hover: hover) {
+  .button-quiet:is([aria-pressed='true'], [aria-expanded='true']):enabled:hover,
+  .button-secondary:is([aria-pressed='true'], [aria-expanded='true']):enabled:hover {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--bg);
+  }
+}
+.button-quiet:is([aria-pressed='true'], [aria-expanded='true']):enabled:active,
+.button-secondary:is([aria-pressed='true'], [aria-expanded='true']):enabled:active {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  opacity: 1;
+}
+
+.button-link {
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: .04em;
+  text-transform: none;
+  text-decoration: underline;
+  text-decoration-color: var(--control-border);
+  text-underline-offset: .22em;
+}
+@media (hover: hover) {
+  .button-link:enabled:hover { color: var(--text-display); text-decoration-color: currentColor; }
+}
+.button-link:enabled:active { background: var(--surface-raised); color: var(--text-display); text-decoration-color: currentColor; }
+.button-link:is([aria-pressed='true'], [aria-expanded='true']) { color: var(--text-display); text-decoration-color: currentColor; }
 
 /* 这些控件也响应触屏合成的悬停，以及按下或禁用时仍停留在按钮上的指针。 */
 .button-primary.button-pointer-feedback:hover { opacity: .86; }
-.button-primary.button-pointer-feedback:active { background: var(--text); }
-.button-quiet.button-pointer-feedback:hover { color: var(--text-display); }
-.button-quiet.button-pointer-feedback:hover:not(:active) { border-color: var(--text); }
-.button-secondary:hover:not(:active):not(:disabled),
-.button-quiet.button-pointer-feedback:hover:not(:active):not(:disabled) { opacity: .78; }
+.button-primary.button-pointer-feedback:active { border-color: var(--text); background: var(--text); }
+.button-quiet.button-pointer-feedback:hover:not(:active):not(:disabled) { border-color: var(--text); color: var(--text-display); }
+.button-secondary:hover:not(:active):not(:disabled) { border-color: var(--text); color: var(--text-display); }
 .button-secondary:active,
 .button-quiet.button-pointer-feedback:active { border-color: var(--text-display); color: var(--text-display); }
 
@@ -116,6 +119,6 @@
   color: var(--accent-text);
 }
 @media (hover: hover) {
-  .button-danger:enabled:hover { background: var(--accent-subtle); border-color: var(--accent-text); color: var(--accent-text); }
+  .button-danger:enabled:hover { background: var(--surface-raised); border-color: var(--accent); color: var(--accent-text); }
 }
-.button-danger:enabled:active { background: var(--accent-subtle); opacity: 1; }
+.button-danger:enabled:active { background: var(--surface-raised); border-color: var(--accent); opacity: 1; }

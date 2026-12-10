@@ -1,6 +1,6 @@
 # ToDou bundled fonts
 
-`LXGWNeoXiHeiScreenFull.ttf` is the full screen-reading build of LXGW Neo XiHei (霞鹜新晰黑 屏幕阅读版), bundled so the UI can render Chinese text when the operating system does not have the font installed.
+`lxgw-neo-xihei/lxgw-neo-xihei-*.woff2` are local static WOFF2 unicode-range subsets (25 slices, 100% glyph coverage) generated from `LXGWNeoXiHeiScreenFull.ttf` (霞鹜新晰黑 屏幕阅读版), bundled so the UI can render Chinese text offline without loading a 11.5 MB monolithic TTF on first paint.
 
 `SpaceGrotesk-wght.ttf`, `SpaceMono-Regular.ttf`, and `SpaceMono-Bold.ttf` are bundled so the UI does not depend on Google Fonts at runtime.
 

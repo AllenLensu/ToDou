@@ -42,7 +42,7 @@ function resolveTagLabel(tagId: string) {
 const snooze = computed(() => snoozedTime('task', props.task.id))
 const overdue = computed(() => isOverdue(props.task, props.now))
 const showStatus = computed(() => !['todo', 'completed'].includes(props.task.status))
-const hasMeta = computed(() => Boolean(showStatus.value || props.task.dueAt || props.task.remindAt || props.task.priority !== 'none' || props.task.tagIds.length))
+const hasMeta = computed(() => Boolean(showStatus.value || props.task.planDay || props.task.dueAt || props.task.remindAt || props.task.priority !== 'none' || props.task.tagIds.length))
 const metaId = useId()
 const confirmingDeletion = shallowRef(false)
 const deletionPromptId = useId()
@@ -124,6 +124,9 @@ function formatDue(value: string) {
       </h3>
       <p v-if="hasMeta" :id="metaId" class="task-data tw:flex tw:flex-wrap tw:items-center tw:gap-x-[12px] tw:gap-y-2xs tw:mt-2xs tw:text-muted tw:font-data tw:text-label tw:font-normal tw:tracking-[.04em] tw:leading-[1.4]">
         <span v-if="showStatus" class="task-datum tw:inline-flex tw:gap-[6px] tw:items-baseline tw:text-text tw:[.completed_&]:text-dim">{{ statusLabel(task.status) }}</span>
+        <span v-if="task.planDay" class="task-datum tw:inline-flex tw:gap-[6px] tw:items-baseline">
+          <span class="task-datum-label tw:text-dim">{{ t('计划日期') }}</span><time :datetime="task.planDay">{{ task.planDay }}</time>
+        </span>
         <span v-if="task.dueAt || task.remindAt" class="task-timing">
           <span v-if="task.dueAt" class="task-datum tw:inline-flex tw:flex-wrap tw:gap-x-[6px] tw:items-baseline tw:[.completed_&]:text-dim" :class="overdue ? 'task-datum-overdue tw:text-accent-text' : 'tw:text-text'">
             <span class="task-datum-label" :class="overdue ? 'tw:text-accent-text' : 'tw:text-dim'">{{ overdue ? t('截止 · 逾期') : t('截止') }}</span>{{ formatDue(task.dueAt) }}
@@ -140,16 +143,16 @@ function formatDue(value: string) {
       <SearchEvidence v-if="searchDocument" :document="searchDocument" :tokens="searchTokens ?? []" />
     </div>
     <div v-if="showTrash" class="trash-actions">
-      <button class="trash-btn restore-button action-button" type="button" :aria-label="t('恢复任务「{0}」', task.title)" @click.stop="emit('restore', task)">{{ t('恢复') }}</button>
-      <button ref="deletionButton" class="trash-btn action-button is-quiet" type="button" :aria-label="t('永久删除「{0}」', task.title)" :aria-expanded="confirmingDeletion" :aria-controls="confirmingDeletion ? deletionPromptId : undefined" @click.stop="confirmingDeletion = !confirmingDeletion">{{ t('永久删除') }}</button>
+      <button class="trash-btn restore-button button button-quiet" type="button" :aria-label="t('恢复任务「{0}」', task.title)" @click.stop="emit('restore', task)">{{ t('恢复') }}</button>
+      <button ref="deletionButton" class="trash-btn button button-link" type="button" :aria-label="t('永久删除「{0}」', task.title)" :aria-expanded="confirmingDeletion" :aria-controls="confirmingDeletion ? deletionPromptId : undefined" @click.stop="confirmingDeletion = !confirmingDeletion">{{ t('永久删除') }}</button>
     </div>
     <button v-else class="delete-button touch-target tw:self-start tw:justify-self-end tw:min-w-[44px] tw:min-h-[44px] tw:text-dim tw:bg-transparent tw:border-0 tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:py-[10px] tw:[transition:color_var(--motion-fast)_var(--ease-out),opacity_var(--motion-fast)_var(--ease-out)] tw:active:text-accent-text tw:[&:hover]:text-accent-text tw:focus-visible:text-accent-text" type="button" :aria-label="t('删除任务「{0}」', task.title)" @click.stop="emit('remove', task)">{{ t('删除') }}</button>
     <div v-if="showTrash && confirmingDeletion" :id="deletionPromptId" class="trash-confirmation" @click.stop @keydown.esc.stop.prevent="closeDeletionPrompt">
       <p class="trash-confirmation-text" role="alert">{{ t('永久删除「{0}」？此操作无法撤销。', task.title) }}
         <template v-if="task.recurrenceSeriesId === task.id && task.recurrenceRule">{{ t('这会停止该系列的重复。已有期次会保留为独立任务。') }}</template>
       </p>
-      <button ref="cancelDeletionButton" class="trash-btn action-button" type="button" @click="closeDeletionPrompt">{{ t('取消') }}</button>
-      <button class="trash-btn confirm-delete action-button is-danger" type="button" @click="confirmDeletion">{{ t('确认永久删除') }}</button>
+      <button ref="cancelDeletionButton" class="trash-btn button button-quiet" type="button" @click="closeDeletionPrompt">{{ t('取消') }}</button>
+      <button class="trash-btn confirm-delete button button-danger" type="button" @click="confirmDeletion">{{ t('确认永久删除') }}</button>
     </div>
   </article>
 </template>

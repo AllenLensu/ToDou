@@ -14,6 +14,7 @@ import { createReminderStorage } from '../../features/reminders/reminderStorage'
 import { createRelationStorage } from '../../features/tasks/relations/relationStorage'
 import { createSnapshotStorage } from '../../features/sync/snapshotStorage'
 import { validateLocalSnapshot } from '../../features/recovery/localDataTransfer'
+import { restoreBackupTask } from '../../features/recovery/restoreBackupTask'
 import { createTemplateStorage } from '../../features/templates/templateStorage'
 import { createChecklistStorage } from '../../features/checklists/checklistStorage'
 import { createCompletionStorage } from '../../features/tasks/status/completionStorage'
@@ -136,6 +137,8 @@ export const createTaskStoreFromDatabase = (db: Database, persistDatabase?: () =
 
     ...createTaxonomyStorage(helpers),
 
+    restoreTaskFromBackup(snapshot, taskId) { return restoreBackupTask(helpers, snapshot, taskId) },
+
     async exportSyncSnapshot() {
       return exportSyncSnapshot()
     },
@@ -148,7 +151,7 @@ export const createTaskStoreFromDatabase = (db: Database, persistDatabase?: () =
       return {
         format: 'todou-local',
         version: 1,
-        schemaVersion: 8,
+        schemaVersion: 9,
         exportedAt: nowIso(),
         snapshot: exportSyncSnapshot(),
       }
@@ -160,8 +163,9 @@ export const createTaskStoreFromDatabase = (db: Database, persistDatabase?: () =
 
     async enableFieldSync(scope) { fields.enable(scope) },
     async prepareFieldSync(scope) { return fields.prepare(scope) },
-    async finishFieldSync(scope, incoming, sent, acknowledged, generation) {
-      fields.finish(scope, incoming, sent, acknowledged, generation)
+    readFieldSyncReceipt: fields.readReceipt,
+    async finishFieldSync(scope, incoming, sent, acknowledged, generation, checkpoint) {
+      fields.finish(scope, incoming, sent, acknowledged, generation, checkpoint)
     },
     async fieldSyncStatus(scope) { return fields.status(scope) },
     async fieldSyncPendingDetails(scope, offset) { return fields.pendingDetails(scope, offset) },
@@ -174,14 +178,14 @@ export const createTaskStoreFromDatabase = (db: Database, persistDatabase?: () =
     getLocalWriteRevision() { return localWriteRevision },
     isRecoveryRequired() { return recoveryRequired },
 
-    close() {
+    async close() {
       storeDb.close()
     },
   }
 
   const persistedMethods = new Set<keyof TaskStore>([
     'saveTemplate', 'deleteTemplate', 'applyTemplate', 'createTask', 'createTasks', 'updateTask', 'saveTask', 'generateTaskOccurrences', 'rescheduleTaskOccurrence', 'createTaskOccurrence', 'deleteTask', 'restoreTask',
-    'permanentlyDeleteTask', 'createChecklistItem', 'updateChecklistItem', 'deleteChecklistItem', 'linkTasks', 'unlinkTasks',
+    'permanentlyDeleteTask', 'restoreTaskFromBackup', 'createChecklistItem', 'updateChecklistItem', 'deleteChecklistItem', 'linkTasks', 'unlinkTasks',
     'setTaskRelations', 'setDefaultCompletionStrategy', 'setUiTheme', 'setReminderSettings', 'setReminderRuntimeState',
     'restoreHistory', 'createCategory', 'updateCategory', 'createTag', 'renameTag', 'deleteTag', 'applySyncSnapshot', 'replaceLocalData',
     'enableFieldSync', 'prepareFieldSync', 'finishFieldSync', 'chooseSyncField',
@@ -196,7 +200,10 @@ export const createTaskStoreFromDatabase = (db: Database, persistDatabase?: () =
       if (typeof value !== 'function' || property === 'isRecoveryRequired' || property === 'getLocalWriteRevision' || property === 'onDataSaved') return value
       if (property === 'close') return () => {
         closed = true
-        void queue.then(() => ready).finally(() => store.close()).catch(() => {})
+        const closing = queue.then(() => ready).catch(() => {}).then(() => store.close())
+        // Existing callers need not wait; a window handoff must observe close failures.
+        void closing.catch(() => {})
+        return closing
       }
       // 读操作等待调用时已入队的写入完成；恢复标志单独同步读取，不进入此等待。
       if (!persistedMethods.has(property as keyof TaskStore)) return async (...args: unknown[]) => {

@@ -2,7 +2,8 @@ import { computed, type Ref } from 'vue'
 import type { Task } from '../taskModel'
 import type { ReminderRuntimeStateMap } from '../../reminders/reminderModel'
 import type { ChecklistRow } from '../../checklists/checklistDraft'
-import { filterChecklistItems, filterTasks, isClosed, isOverdue, scheduleWindow, taskCounts, type TaskListFilter } from '../filters/taskFilters'
+import { filterChecklistItems, filterTasks, isClosed, scheduleWindow, taskCounts, type TaskListFilter } from '../filters/taskFilters'
+import { compareAgendaTiming } from '../agenda/taskAgenda'
 import { orderByHierarchy } from './taskHierarchy'
 
 interface ListOptions {
@@ -42,10 +43,10 @@ export function useVisibleTaskList({
       const entries = []
       for (const task of tasks.value) {
         if (isClosed(task) || (owners && !owners.has(task.id))) continue
-        const time = window.taskTime(task)
-        if (time !== null) entries.push({ task, depth: 0, time, overdue: filter === 'today' && isOverdue(task, clock) })
+        const timing = window.timing(task)
+        if (timing) entries.push({ task, depth: 0, ...timing })
       }
-      return entries.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.time - b.time || a.task.id.localeCompare(b.task.id))
+      return entries.sort((a, b) => compareAgendaTiming(a, b) || a.task.id.localeCompare(b.task.id))
     }
     if (filter === 'all' && !presetOwnerIds.value) {
       return searchActive.value ? orderedEntries.value.filter(({ task }) => searchIds.value.has(task.id)) : orderedEntries.value

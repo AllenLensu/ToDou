@@ -57,9 +57,9 @@ function keydown(event: KeyboardEvent) {
     </ul>
     <DraftLeaveGuard v-if="confirming" open @continue-editing="continueEditing" @discard="batch.discard" />
     <div v-else class="tw:flex tw:flex-wrap tw:gap-xs">
-      <button type="button" class="batch-action batch-save action-button is-primary" :disabled="!enabled || !batch.canSubmit.value || composing || !inputs.length"
+      <button type="button" class="batch-action batch-save button button-primary" :disabled="!enabled || !batch.canSubmit.value || composing || !inputs.length"
         @click="batch.submit">{{ t('创建 {0} 项任务', inputs.length) }}</button>
-      <button type="button" class="batch-action action-button" :disabled="!enabled" @click="batch.discard">{{ t('取消') }}</button>
+      <button type="button" class="batch-action button button-quiet" :disabled="!enabled" @click="batch.discard">{{ t('取消') }}</button>
     </div>
   </section>
 </template>

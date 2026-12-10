@@ -1,21 +1,27 @@
 import { t } from '../../../shared/i18n'
 import { projectHistoryDates } from '../../../shared/time/persistedDate'
+import { isPlanDay, optionalPlanDay } from '../../../shared/time/planDay'
 import type { HistoryOperation, TaskHistoryEntry, TaskSnapshot } from './historyModel'
 import type { Task } from '../taskModel'
 import type { SqlRow } from '../../../shared/database/types'
 import { textValue } from '../../../shared/database/transform'
 import { normalizeTaskReminderSettings } from '../../reminders/reminderSettings'
 
-export const snapshotOf = (task: Task): TaskSnapshot => ({ ...task, tagIds: [...task.tagIds] })
+export const snapshotOf = (task: Task): TaskSnapshot => ({ ...task, planDay: task.planDay ?? null, tagIds: [...task.tagIds] })
+
+export function serializeHistorySnapshot(snapshot: TaskSnapshot | null) {
+  return snapshot && JSON.stringify({ ...snapshot, planDay: optionalPlanDay(snapshot.planDay) })
+}
 
 // 历史快照只补缺省字段；JSON 解析失败会抛错，但这里不逐字段严格校验内容。
 export const snapshotFromJson = (raw: string): TaskSnapshot => {
   let parsed: Partial<TaskSnapshot>
   try { parsed = projectHistoryDates(JSON.parse(raw) as Partial<TaskSnapshot>) } catch { throw new Error(t('历史记录内容损坏')) }
+  if (parsed.planDay != null && !isPlanDay(parsed.planDay)) throw new Error(t('历史记录内容损坏'))
   return {
     ...parsed,
     id: parsed.id ?? '', title: parsed.title ?? '', notes: parsed.notes ?? null, url: parsed.url ?? null,
-    priority: parsed.priority ?? 'none', status: parsed.status ?? 'todo', dueAt: parsed.dueAt ?? null,
+    priority: parsed.priority ?? 'none', status: parsed.status ?? 'todo', planDay: parsed.planDay ?? null, dueAt: parsed.dueAt ?? null,
     remindAt: parsed.remindAt ?? null, categoryId: parsed.categoryId ?? null,
     tagIds: Array.isArray(parsed.tagIds) ? parsed.tagIds : [], parentTaskId: parsed.parentTaskId ?? null,
     recurrenceRule: parsed.recurrenceRule ?? null, recurrenceSeriesId: parsed.recurrenceSeriesId ?? null,

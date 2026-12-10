@@ -146,7 +146,7 @@ function valueFromEvent(event: Event) {
 <template>
   <div class="nothing-input tw:grid tw:gap-xs tw:min-w-0" :class="[`nothing-input-${variant}`, { 'nothing-input-invalid': error, 'nothing-input-disabled': disabled, 'nothing-input-has-value': hasValue }]">
     <label v-if="label && showLabel" class="nothing-input-label tw:text-muted tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.06em] tw:uppercase" :for="controlId">
-      {{ label }} <b v-if="required" class="tw:text-accent-text tw:font-bold" aria-hidden="true">*</b>
+      {{ label }} <b v-if="required" class="tw:text-text-display tw:font-bold" aria-hidden="true">*</b>
     </label>
 
     <div class="nothing-input-shell tw:relative tw:min-w-0 tw:isolate" :class="{ 'nothing-input-shell-motion': kind !== 'select', 'nothing-input-shell-singleline': kind === 'input', 'nothing-input-shell-select': kind === 'select', 'nothing-input-shell-select-open tw:z-[20]': kind === 'select' && selectOpen, 'nothing-input-shell-picker': pickerType }">

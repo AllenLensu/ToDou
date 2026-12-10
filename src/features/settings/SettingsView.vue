@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { languageOptions, locale, setLocale, t, feedbackText } from '../../shared/i18n'
-import { computed, shallowRef } from 'vue'
+import { computed, nextTick, reactive, shallowRef, watch } from 'vue'
 import type { UiTheme } from './appearance/themeModel'
 import { displaySize, displaySizeChoices, fontSize, fontSizeChoices, setDisplaySize, setFontSize } from './appearance/displaySizePreference'
 import { followUpMinutesValue } from '../reminders/reminderSettings'
+import { useOptionalNotificationPermission } from '../reminders/notificationPermissionContext'
 import { setSingleKeyShortcutsEnabled, singleKeyShortcutsEnabled } from './shortcuts/keyboardShortcutsPreference'
 import SettingsPreferenceRow from './SettingsPreferenceRow.vue'
 import NothingInput from '../../shared/ui/NothingInput.vue'
 import AppIcon from '../../shared/ui/AppIcon.vue'
+import { useDisclosureMotion } from '../../shared/ui/useDisclosureMotion'
 import OfflineReadinessPanel from '../offline/OfflineReadinessPanel.vue'
 import { offlineReadiness } from '../offline/offlineReadiness'
 import DeviceConnectionPanel from '../sync/DeviceConnectionPanel.vue'
@@ -52,6 +54,26 @@ const groups = [
   { icon: 'cloud', title: '网盘同步' },
   { icon: 'tags', title: '标签与完成策略' },
 ] as const
+type GroupKey = (typeof groups)[number]['icon']
+const openGroups = reactive<Record<GroupKey, boolean>>({
+  reminders: false,
+  backup: false,
+  offline: false,
+  cloud: Boolean(props.showCloud),
+  tags: false,
+})
+watch(() => props.showCloud, (open) => {
+  if (open) openGroups.cloud = true
+})
+const { toggle } = useDisclosureMotion()
+function toggleGroup(key: GroupKey, event: MouseEvent) {
+  const group = (event.currentTarget as HTMLButtonElement).closest<HTMLElement>('.settings-group')!
+  const expanded = !openGroups[key]
+  toggle(event, group, () => group.querySelector<HTMLElement>('.settings-group-body'), expanded, () => {
+    openGroups[key] = expanded
+  })
+}
+
 const connectionSummaryLabel = computed(() => unreadable.value ? t('需要重新连接') : connected.value ? t('已连接') : t('未连接'))
 const backupSummary = computed(() => props.lastBackupAt
   ? t('上次备份 {0}', new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'short' }).format(props.lastBackupAt))
@@ -68,6 +90,27 @@ const offlineStatusLabels = {
 
 const defaultFollowUpDraft = shallowRef<string | number | null>(null)
 const defaultFollowUpError = shallowRef('')
+const permissionContext = useOptionalNotificationPermission()
+const notificationPermission = computed(() => permissionContext?.permission.value ?? 'default')
+const permissionButton = shallowRef<HTMLButtonElement | null>(null)
+const permissionState = shallowRef<HTMLElement | null>(null)
+
+function bindPermissionButton(el: unknown) {
+  permissionButton.value = el && typeof el === 'object' ? el as HTMLButtonElement : null
+}
+
+function bindPermissionState(el: unknown) {
+  permissionState.value = el && typeof el === 'object' ? el as HTMLElement : null
+}
+
+async function requestNotificationPermission() {
+  const hadFocus = globalThis.document?.activeElement === permissionButton.value
+  await permissionContext?.requestPermission()
+  if (hadFocus && notificationPermission.value === 'granted') {
+    await nextTick()
+    permissionState.value?.focus()
+  }
+}
 
 function updateDefaultFollowUp(value: string | number) {
   const minutes = followUpMinutesValue(Number(value))
@@ -93,32 +136,78 @@ function updateDefaultFollowUp(value: string | number) {
     <SettingsPreferenceRow title-id="shortcuts-settings-title" icon="shortcuts" :title="t('单键快捷键')"
       :model-value="singleKeyShortcutsEnabled ? 'on' : 'off'" :options="shortcutOptions" @update:model-value="setSingleKeyShortcutsEnabled($event === 'on')" />
 
-    <details v-for="group in groups" :key="group.icon" class="settings-item settings-group" :open="group.icon === 'cloud' ? showCloud : undefined">
-      <summary class="settings-row settings-group-summary settings-icon-label">
-        <AppIcon :name="group.icon" />
-        <h2 class="settings-group-title">{{ t(group.title) }}</h2>
-        <span v-if="group.icon === 'cloud'" class="tw:font-data tw:text-dim tw:text-label">{{ connectionSummaryLabel }}</span>
-        <span v-else-if="group.icon === 'reminders'" class="tw:font-data tw:text-dim tw:text-label">{{ t('每 {0} 分钟追提醒', defaultFollowUpMinutes) }}</span>
-        <span v-else-if="group.icon === 'backup'" class="tw:text-end tw:font-data tw:text-dim tw:text-label">{{ backupSummary }}</span>
-        <span v-else-if="group.icon === 'offline'" class="tw:font-data tw:text-dim tw:text-label">{{ t(offlineStatusLabels[offlineReadiness.status.value]) }}</span>
-        <span v-else-if="group.icon === 'tags'" class="tw:font-data tw:text-dim tw:text-label">{{ t('{0} 个标签', tagCount) }}</span>
-        <AppIcon name="disclosure" class="settings-group-chevron" />
-      </summary>
-      <section v-if="group.icon === 'reminders'" class="settings-panel settings-group-section tw:max-w-none tw:mt-section" aria-labelledby="reminder-settings-title">
-        <h3 id="reminder-settings-title" class="sr-only">{{ t('追提醒间隔') }}</h3>
-        <div class="field tw:grid tw:gap-xs tw:mb-md">
-          <NothingInput :model-value="defaultFollowUpDraft ?? defaultFollowUpMinutes" @update:model-value="defaultFollowUpDraft = $event; defaultFollowUpError = ''" :label="t('全局追提醒间隔（分钟）')" :show-label="true" type="number" min="5" max="1440" step="5" :error="feedbackText(defaultFollowUpError)" :disabled="!isDatabaseReady || isSaving" @change="updateDefaultFollowUp" :help="t('5–1440 分钟')" />
-        </div>
-      </section>
-      <slot v-else-if="group.icon === 'backup'" name="dataBackup" />
-      <OfflineReadinessPanel v-else-if="group.icon === 'offline'" embedded />
-      <template v-else-if="group.icon === 'cloud'">
-        <DeviceConnectionPanel class="settings-group-section" />
-        <DeviceSyncPanel v-if="sync.scope" class="settings-group-section" />
-        <SharedRestorePanel v-if="sync.scope" />
-      </template>
-      <slot v-else name="tags" />
-    </details>
+    <section
+      v-for="group in groups"
+      :key="group.icon"
+      class="settings-item settings-group"
+      :data-open="openGroups[group.icon] ? 'true' : undefined"
+      :aria-labelledby="`settings-group-title-${group.icon}`"
+    >
+      <h2 :id="`settings-group-title-${group.icon}`" class="settings-group-heading">
+        <button
+          type="button"
+          class="settings-row settings-group-summary settings-icon-label"
+          :aria-expanded="openGroups[group.icon]"
+          :aria-controls="`settings-group-panel-${group.icon}`"
+          @click="toggleGroup(group.icon, $event)"
+        >
+          <AppIcon :name="group.icon" />
+          <span class="settings-group-title">{{ t(group.title) }}</span>
+          <span v-if="group.icon === 'cloud'" class="settings-group-meta tw:font-data tw:text-dim tw:text-label">{{ connectionSummaryLabel }}</span>
+          <span v-else-if="group.icon === 'reminders'" class="settings-group-meta tw:font-data tw:text-dim tw:text-label">{{ t('每 {0} 分钟追提醒', defaultFollowUpMinutes) }}</span>
+          <span v-else-if="group.icon === 'backup'" class="settings-group-meta tw:text-end tw:font-data tw:text-dim tw:text-label">{{ backupSummary }}</span>
+          <span v-else-if="group.icon === 'offline'" class="settings-group-meta tw:font-data tw:text-dim tw:text-label">{{ t(offlineStatusLabels[offlineReadiness.status.value]) }}</span>
+          <span v-else-if="group.icon === 'tags'" class="settings-group-meta tw:font-data tw:text-dim tw:text-label">{{ t('{0} 个标签', tagCount) }}</span>
+          <AppIcon name="disclosure" class="settings-group-chevron" />
+        </button>
+      </h2>
+      <div
+        :id="`settings-group-panel-${group.icon}`"
+        class="settings-group-body"
+        :hidden="!openGroups[group.icon]"
+      >
+        <section v-if="group.icon === 'reminders'" class="settings-panel settings-group-section tw:max-w-none tw:mt-section" aria-labelledby="reminder-settings-title">
+          <h3 id="reminder-settings-title" class="sr-only">{{ t('追提醒间隔') }}</h3>
+          <div class="tw:grid tw:gap-xs tw:mb-md">
+            <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-sm">
+              <button
+                v-if="notificationPermission === 'default' || notificationPermission === 'denied'"
+                :ref="bindPermissionButton"
+                class="button button-secondary setting-permission"
+                type="button"
+                @click="requestNotificationPermission"
+              >
+                {{ notificationPermission === 'denied' ? t('重新开启通知权限') : t('允许系统通知') }}
+              </button>
+              <span
+                v-else-if="notificationPermission === 'granted'"
+                :ref="bindPermissionState"
+                tabindex="-1"
+                class="permission-state tw:min-h-[44px] tw:inline-flex tw:items-center tw:text-success tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.04em]"
+                role="status"
+              >{{ t('系统通知已开启') }}</span>
+              <span
+                v-else
+                class="field-help tw:text-dim tw:text-label tw:leading-[1.5]"
+                role="status"
+              >{{ t('当前环境不支持系统通知。') }}</span>
+            </div>
+            <small v-if="notificationPermission === 'denied'" class="field-help tw:text-dim tw:text-label tw:leading-[1.5]">{{ t('本机通知已关闭。请在浏览器的站点权限中允许通知。') }}</small>
+          </div>
+          <div class="field tw:grid tw:gap-xs tw:mb-md">
+            <NothingInput :model-value="defaultFollowUpDraft ?? defaultFollowUpMinutes" @update:model-value="defaultFollowUpDraft = $event; defaultFollowUpError = ''" :label="t('全局追提醒间隔（分钟）')" :show-label="true" type="number" min="5" max="1440" step="5" :error="feedbackText(defaultFollowUpError)" :disabled="!isDatabaseReady || isSaving" @change="updateDefaultFollowUp" :help="t('5–1440 分钟')" />
+          </div>
+        </section>
+        <slot v-else-if="group.icon === 'backup'" name="dataBackup" />
+        <OfflineReadinessPanel v-else-if="group.icon === 'offline'" embedded />
+        <template v-else-if="group.icon === 'cloud'">
+          <DeviceConnectionPanel class="settings-group-section" />
+          <DeviceSyncPanel v-if="sync.scope" class="settings-group-section" />
+          <SharedRestorePanel v-if="sync.scope" />
+        </template>
+        <slot v-else name="tags" />
+      </div>
+    </section>
   </section>
 </template>
 
@@ -130,10 +219,29 @@ function updateDefaultFollowUp(value: string | number) {
   min-height: var(--space-2xl);
   padding-block: var(--space-xs);
 }
-.settings-item :deep(.settings-row > h2) { margin: 0; color: var(--text-display); font: 400 var(--type-body)/1.25 var(--font-ui); }
-.settings-group-summary { cursor: pointer; list-style: none; }
-.settings-group-summary::-webkit-details-marker { display: none; }
-.settings-group-title { flex: 1; min-width: 0; }
+.settings-item :deep(.settings-row > h2) {
+  margin: 0;
+  color: var(--text-display);
+  font: 500 var(--type-subheading) / 1.3 var(--font-ui);
+  letter-spacing: -.025em;
+}
+.settings-group-heading { margin: 0; font: 500 var(--type-subheading) / 1.3 var(--font-ui); letter-spacing: -.025em; }
+.settings-group-summary {
+  width: 100%;
+  border: 0;
+  padding-inline: 0;
+  background: transparent;
+  color: var(--text-display);
+  text-align: start;
+  cursor: pointer;
+}
+.settings-group-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-display);
+  font: 500 var(--type-subheading) / 1.3 var(--font-ui);
+  letter-spacing: -.025em;
+}
 .settings-group { container-type: inline-size; }
 @container (width < 18em) {
   .settings-group-summary {
@@ -142,57 +250,16 @@ function updateDefaultFollowUp(value: string | number) {
     row-gap: var(--space-2xs);
   }
   .settings-group-title { grid-column: 2; overflow-wrap: anywhere; }
-  .settings-group-summary > span { grid-column: 2; grid-row: 2; text-align: start; overflow-wrap: anywhere; }
-  .settings-group-summary > .settings-group-chevron { grid-column: 3; grid-row: 1 / 3; }
+  .settings-group-meta { grid-column: 2; grid-row: 2; text-align: start; overflow-wrap: anywhere; }
+  .settings-group-chevron { grid-column: 3; grid-row: 1 / 3; }
 }
 .settings-group-chevron { flex: 0 0 16px; width: 16px; height: 16px; }
-.settings-group[open] > .settings-group-summary > .settings-group-chevron { transform: rotate(90deg); }
-.settings-group[open] { padding-bottom: 20px; }
-.settings-group-section, .settings-group > :slotted(.settings-panel) { margin-top: 12px; }
+.settings-group[data-open='true'] .settings-group-chevron { transform: rotate(90deg); }
+.settings-group[data-open='true'] { padding-bottom: 20px; }
+.settings-group-body[hidden] { display: none; }
+.settings-group-section, .settings-group-body > :slotted(.settings-panel) { margin-top: 12px; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .settings-group {
-    --settings-motion-duration: var(--motion-base);
-    --settings-motion-easing: var(--ease-out);
-  }
-
-  @supports (transition-timing-function: linear(0, 1)) {
-    .settings-group {
-      --settings-motion-duration: 460ms;
-      /* Sampled from createUnderdampedSpring(420, 35, 1) at rest, over 460 ms. */
-      --settings-motion-easing: linear(
-        0, 0.00922 1.5%, 0.03404 3%, 0.07067 4.5%, 0.11591 6%, 0.18514 8%,
-        0.33668 12%, 0.44915 15%, 0.51974 17%, 0.58544 19%, 0.64562 21%,
-        0.69998 23%, 0.74846 25%, 0.79121 27%, 0.84525 30%, 0.88834 33%,
-        0.93133 37%, 0.96102 41%, 0.98432 46%, 0.99874 52%, 1.00492 59%,
-        1.00577 64%, 1.00406 75%, 1.00174 87%, 1
-      );
-    }
-  }
-
-  .settings-group-chevron { transition: transform var(--settings-motion-duration) var(--settings-motion-easing); }
-
-  @supports selector(::details-content) and (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
-    .settings-group { transition: padding-bottom var(--settings-motion-duration) var(--settings-motion-easing); }
-
-    .settings-group::details-content {
-      /* Keep margins inside the animated box without trapping open dropdowns. */
-      display: flow-root;
-      interpolate-size: allow-keywords;
-      block-size: 0;
-      overflow-y: clip;
-      --settings-overflow-ease: step-start;
-      transition:
-        block-size var(--settings-motion-duration) var(--settings-motion-easing),
-        content-visibility var(--settings-motion-duration) allow-discrete,
-        overflow-y var(--settings-motion-duration) var(--settings-overflow-ease) allow-discrete;
-    }
-
-    .settings-group[open]::details-content {
-      block-size: auto;
-      overflow-y: visible;
-      --settings-overflow-ease: step-end;
-    }
-  }
+  .settings-group-chevron { transition: transform var(--motion-base) var(--ease-spring-glide); }
 }
 </style>

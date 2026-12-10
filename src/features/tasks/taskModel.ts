@@ -31,6 +31,7 @@ export interface Task {
   url: string | null
   priority: TaskPriority
   status: TaskStatus
+  planDay: string | null
   dueAt: string | null
   remindAt: string | null
   categoryId: string | null
@@ -53,5 +54,5 @@ export type TaskInput = Pick<
   | 'title' | 'notes' | 'url' | 'priority' | 'status' | 'dueAt' | 'remindAt' | 'categoryId' | 'tagIds'
 > & Partial<Pick<
   Task,
-  'parentTaskId' | 'recurrenceRule' | 'recurrenceSeriesId' | 'occurrenceAt' | 'completionStrategy' | 'reminderSettings'
+  'planDay' | 'parentTaskId' | 'recurrenceRule' | 'recurrenceSeriesId' | 'occurrenceAt' | 'completionStrategy' | 'reminderSettings'
 >>

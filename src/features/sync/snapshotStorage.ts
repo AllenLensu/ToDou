@@ -9,7 +9,7 @@ import { relationFromRow } from '../tasks/relations/relationRows'
 import type { SyncSnapshot } from './syncSnapshot'
 import type { TaskSetting } from '../../shared/database/types'
 import { checklistColumns, checklistFromRow, checklistInsertTarget, checklistValues } from '../checklists/checklistRows'
-import { historyFromRow } from '../tasks/history/historyRows'
+import { historyFromRow, serializeHistorySnapshot } from '../tasks/history/historyRows'
 import { newId, textValue } from '../../shared/database/transform'
 import { normalizeTaskReminderSettings } from '../reminders/reminderSettings'
 import { insertTaskSql, scalarTaskBindings, taskFromRow, taskUpdateAssignments } from '../tasks/taskRows'
@@ -130,7 +130,11 @@ export function createSnapshotStorage(
     })
 
     const needsTaskIds = snapshot.checklistItems.length || snapshot.relations.length || snapshot.history.length
-    const taskIds = new Set(needsTaskIds ? rowsFor(storeDb, 'SELECT id FROM tasks').map(row => textValue(row.id)).filter(Boolean) : [])
+    const singleHistory = snapshot.history.length === 1 && !snapshot.checklistItems.length && !snapshot.relations.length
+    const owners = singleHistory
+      ? rowsFor(storeDb, 'SELECT id FROM tasks WHERE id=$id', { '$id': snapshot.history[0]!.taskId })
+      : needsTaskIds ? rowsFor(storeDb, 'SELECT id FROM tasks') : []
+    const taskIds = new Set(owners.map(row => textValue(row.id)).filter(Boolean))
     const checklistTime = acceptNewerRows('checklist_items', 'id', snapshot.checklistItems.map(row => row.id))
     writeRows(snapshot.checklistItems, `INSERT INTO ${checklistInsertTarget}
       ON CONFLICT(id) DO UPDATE SET task_id = excluded.task_id, title = excluded.title,
@@ -155,7 +159,7 @@ export function createSnapshotStorage(
         ? 'DO UPDATE SET task_id=excluded.task_id, operation=excluded.operation, snapshot_json=excluded.snapshot_json, created_at=excluded.created_at'
         : 'DO NOTHING'}`, entry => {
       if (!taskIds.has(entry.taskId)) return null
-      return [entry.id, entry.taskId, entry.operation, entry.snapshot ? JSON.stringify(entry.snapshot) : null, entry.createdAt]
+      return [entry.id, entry.taskId, entry.operation, serializeHistorySnapshot(entry.snapshot), entry.createdAt]
     })
 
     const settingTime = acceptNewerRows('task_settings', 'key', snapshot.settings.map(row => row.key))
@@ -165,6 +169,7 @@ export function createSnapshotStorage(
   }
 
   const applySyncSnapshot = (snapshot: SyncSnapshot) => withTransaction(() => {
+    fields.setProjectionChecked(false)
     applySyncSnapshotInTransaction(snapshot)
     fields.reconcileTaskPurges()
   })
@@ -190,6 +195,7 @@ export function createSnapshotStorage(
       applySyncSnapshotInTransaction(snapshot, true)
       fields.reconcileTaskPurges()
       pauseRestoredFieldSync(storeDb)
+      fields.setProjectionChecked(true)
     })
   }
 

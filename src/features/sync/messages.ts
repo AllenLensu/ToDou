@@ -1,4 +1,7 @@
 export default {
+  "同步检查点缺失或校验失败，本机改动已保留。": "The sync checkpoint is missing or invalid. Local edits have been kept.",
+  "上次同步发布的结果尚未确认，已保留分片和本机改动。请核对网盘目录后重试。": "The previous sync upload is still unconfirmed. Its pieces and your local edits have been kept. Check the cloud folder and try again.",
+  "同步目录可用空间不足以安全发布检查点，请腾出目录空间后重试。": "There is not enough directory space to publish a sync checkpoint safely. Free up space and retry.",
   "上次成功 {0} · 待上传 {1} 项字段改动": "Last successful sync: {0} · Pending field changes: {1}",
   "查看待上传明细": "View pending changes",
   "收起待上传明细": "Hide pending changes",
@@ -226,6 +229,8 @@ export default {
   "从 {0} 起 · {1} · 每 {2}": "From {0} · {1} · Every {2}",
   "网盘同步错误": "Cloud sync error",
   "关闭提示": "Dismiss notice",
+  "关闭同步提示": ["关闭", "Dismiss"],
+  "查看同步错误": "View sync error",
   '网盘连接设置': 'Cloud connection settings',
   "打开应用或恢复联网时仍会同步。": "Sync also runs when you open the app or reconnect.",
 } as const

@@ -28,9 +28,12 @@ export function attachSegmentThumb(group: HTMLElement, track: HTMLElement, selec
   }
 
   function paint() {
-    // 模拟保留释放速度，绘制受轨道两端约束，快速向外甩动时滑块仍完整可见。
-    group.style.setProperty('--thumb-x', `${boundedLeft(left.position)}px`)
-    group.style.setProperty('--thumb-width', `${width.position}px`)
+    // 模拟保留释放速度，绘制受轨道两端约束；仅更新合成层变量，避免动画帧写入 width 重排。
+    const clampedLeft = boundedLeft(left.position)
+    const clampedWidth = Math.max(0, width.position)
+    group.style.setProperty('--thumb-x', `${clampedLeft}px`)
+    group.style.setProperty('--thumb-width', `${clampedWidth}px`)
+    group.style.setProperty('--thumb-scale', String(clampedWidth))
   }
 
   function settle(index: number, immediate = false) {
@@ -57,6 +60,8 @@ export function attachSegmentThumb(group: HTMLElement, track: HTMLElement, selec
   }
 
   function measure() {
+    // 先清零填充轨宽再测 scrollWidth，防止缩窄窗口时旧轨宽污染溢出判定。
+    group.style.setProperty('--track-width', '0px')
     overflowing = group.classList.contains('segmented-single-line') && group.scrollWidth > group.clientWidth
     group.classList.toggle('segmented-overflowing', overflowing)
     const start = track.getBoundingClientRect().left
@@ -73,6 +78,8 @@ export function attachSegmentThumb(group: HTMLElement, track: HTMLElement, selec
       buttons[index]!.style.setProperty('--option-x', `${left}px`)
       return { left, width: rect.width }
     })
+    const last = segments[segments.length - 1]
+    group.style.setProperty('--track-width', `${last ? last.left + last.width : 0}px`)
     // A font change can resize the options during selection. Retarget the
     // running spring with its current velocity, and snap an idle thumb to fit.
     syncSelection(!thumb.running)

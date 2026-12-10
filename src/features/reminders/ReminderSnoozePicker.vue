@@ -23,10 +23,10 @@ function choose(value: string) {
 
 <template>
   <div class="snooze-picker">
-    <button class="action-button" type="button" :disabled="busy" @click="choose(tomorrowMorning())">{{ t('明早 09:00') }}</button>
+    <button class="button button-quiet" type="button" :disabled="busy" @click="choose(tomorrowMorning())">{{ t('明早 09:00') }}</button>
     <NothingDateTimePicker v-model="localTime" type="datetime-local" :aria-label="t('指定推迟时刻')" :placeholder="t('指定推迟时刻')"
       :disabled="busy" :invalid="Boolean(error)" :described-by="error ? errorId : undefined" @change="error = ''" />
-    <button v-if="localTime" class="action-button is-primary" type="button" :disabled="busy" @click="choose(localTime)">{{ t('确认推迟') }}</button>
+    <button v-if="localTime" class="button button-primary" type="button" :disabled="busy" @click="choose(localTime)">{{ t('确认推迟') }}</button>
     <span v-if="error" :id="errorId" class="snooze-error" role="alert">{{ error }}</span>
   </div>
 </template>

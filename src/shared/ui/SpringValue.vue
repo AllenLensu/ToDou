@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import { createUnderdampedSpring } from './underdampedSpring'
+import { SPRING_SPECS, stepMicroSpring } from './underdampedSpring'
 
 const props = defineProps<{ value: string | number }>()
 const element = useTemplateRef<HTMLElement>('value')
-const duration = 400
-const stepSpring = createUnderdampedSpring(400, 24)
+const duration = SPRING_SPECS.micro.durationMs
+const stepSpring = stepMicroSpring
 const sampleIntervals = 24
 const keyframes = Array.from({ length: sampleIntervals + 1 }, (_, frame) => {
   const seconds = (frame / sampleIntervals) * (duration / 1000)

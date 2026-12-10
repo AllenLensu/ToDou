@@ -1,6 +1,6 @@
-import { createUnderdampedSpring } from './underdampedSpring'
+import { stepGlideSpring } from './underdampedSpring'
 
-export const stepSegmentSpring = createUnderdampedSpring(120, 18)
+export const stepSegmentSpring = stepGlideSpring
 
 // 同一手势从按下采样到松手；转向后只使用新方向的位移。
 export class PointerVelocity {

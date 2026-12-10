@@ -6,6 +6,7 @@ import App from './App.vue'
 import { initializeSizePreferences } from '../features/settings/appearance/displaySizePreference'
 import { applyTheme, readCachedTheme } from '../features/settings/appearance/theme'
 import { acquireWindowLease, type WindowLease } from './session/windowLease'
+import { listenForWindowTakeover, takeOverWindowLease, type OfferWindowLease } from './session/windowTakeover'
 import { initializeDeviceConnection, useDeviceConnection } from '../features/sync/useDeviceConnection'
 import { createAuthorizationReturnLoading } from '../features/sync/authorizationReturnLoading'
 import { hasOneDriveRedirect } from '../features/sync/providers'
@@ -26,56 +27,168 @@ if (workspacePage) listenForPwaLaunch(window, url => { void initializeDeviceConn
 const returnedFromLogin = workspacePage && hasOneDriveRedirect()
 const deviceConnectionReady = workspacePage ? initializeDeviceConnection(returnedFromLogin) : Promise.resolve()
 
-const startWorkspace = async () => {
+type StartupAction = 'retry' | 'takeover'
+
+function createStartupNotice(onAction: (action: StartupAction) => Promise<void>) {
+  const panel = document.createElement('main')
+  panel.className = 'app-shell startup-notice'
+  panel.setAttribute('aria-labelledby', 'startup-title')
+  const heading = document.createElement('h1')
+  heading.id = 'startup-title'
+  heading.tabIndex = -1
+  const message = document.createElement('p')
+  message.setAttribute('role', 'status')
+  const result = document.createElement('span')
+  result.className = 'tw:text-label tw:text-muted'
+  result.setAttribute('role', 'status')
+  let pending = false
+
+  function actionButton(action: StartupAction, label: string) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.addEventListener('click', async () => {
+      if (pending) return
+      pending = true
+      retry.setAttribute('aria-disabled', 'true')
+      takeover.setAttribute('aria-disabled', 'true')
+      button.setAttribute('aria-busy', 'true')
+      if (action === 'takeover') result.textContent = t('正在等待另一窗口交接…')
+      try { await onAction(action) }
+      finally {
+        pending = false
+        retry.removeAttribute('aria-disabled')
+        takeover.removeAttribute('aria-disabled')
+        button.removeAttribute('aria-busy')
+      }
+    })
+    return button
+  }
+
+  const retry = actionButton('retry', t('重试'))
+  retry.className = 'button button-primary'
+  const takeover = actionButton('takeover', t('在此窗口接管'))
+  takeover.className = 'button button-secondary'
+  const actions = document.createElement('div')
+  actions.className = 'tw:flex tw:flex-wrap tw:items-center tw:gap-sm tw:mt-lg'
+  actions.append(retry, result)
+  panel.append(heading, message, actions)
+
+  return {
+    panel,
+    heading,
+    update(title: string, detail: string, allowTakeover: boolean, feedback: string) {
+      if (heading.textContent !== title) heading.textContent = title
+      if (message.textContent !== detail) message.textContent = detail
+      if (allowTakeover && !takeover.parentNode) actions.insertBefore(takeover, result)
+      else if (!allowTakeover && takeover.parentNode) {
+        const hadFocus = document.activeElement === takeover
+        takeover.remove()
+        if (hadFocus) retry.focus()
+      }
+      result.textContent = feedback
+    },
+  }
+}
+
+let notice: ReturnType<typeof createStartupNotice> | null = null
+let workspace: InstanceType<typeof App> | null = null
+let parkedRoot: HTMLElement | null = null
+let stopListening: (() => void) | undefined
+
+function showStartupMessage(title: string, detail: string, allowTakeover = false, feedback = '') {
   const root = document.querySelector<HTMLElement>('#app')!
-  root.replaceChildren()
+  notice ??= createStartupNotice(startWorkspace)
+  notice.update(title, detail, allowTakeover, feedback)
+  if (notice.panel.parentNode !== root) {
+    root.replaceChildren(notice.panel)
+    notice.heading.focus({ preventScroll: true })
+  }
+}
+
+async function yieldWorkspace(offer: OfferWindowLease) {
+  if (!workspace || !sessionLease) return
+  const root = document.querySelector<HTMLElement>('#app')!
+  const wasInert = root.inert
+  root.inert = true
   try {
-    if (returnedFromLogin) {
-      // 回调页在兑换完成前先给出分段等待；结果仍由连接层原来的成功或错误文案接上。
-      root.append(createAuthorizationReturnLoading(document))
-    } else {
-      const startup = document.createElement('p')
-      startup.textContent = t('正在打开 ToDou…')
-      startup.setAttribute('role', 'status')
-      root.append(startup)
+    if (!await workspace.prepareWindowHandoff()) return false
+    const claimed = await offer(() => {
+      sessionLease!.release()
+      sessionLease = null
+    })
+    if (!claimed) {
+      // A requester can leave while writes are draining, or after release but before it obtains the lock.
+      sessionLease ??= await acquireWindowLease().catch(() => null)
+      if (sessionLease) {
+        await workspace.resumeWindowWorkspace()
+        return true
+      }
     }
-    sessionLease = await acquireWindowLease()
+    // Keep this tab's forms mounted while the other window owns persistence.
+    const placeholder = document.createElement('div')
+    placeholder.id = root.id
+    root.replaceWith(placeholder)
+    parkedRoot = root
+    stopListening?.()
+    showStartupMessage(t('此窗口已暂停'), claimed
+      ? t('工作区已交给另一窗口。要在这里继续使用，请重试。')
+      : t('请重试。'))
+    return true
+  } finally {
+    root.inert = wasInert
+  }
+}
+
+async function startWorkspace(action?: StartupAction) {
+  let root = document.querySelector<HTMLElement>('#app')!
+  try {
+    if (!action) {
+      if (returnedFromLogin) {
+        root.replaceChildren(createAuthorizationReturnLoading(document))
+      } else {
+        const startup = document.createElement('p')
+        startup.textContent = t('正在打开 ToDou…')
+        startup.setAttribute('role', 'status')
+        root.replaceChildren(startup)
+      }
+    }
+    sessionLease = action === 'takeover' ? await takeOverWindowLease() : await acquireWindowLease()
     if (!sessionLease) {
+      const feedback = action === 'takeover'
+        ? t('另一窗口未完成交接。请稍后重试。若它一直无响应，请重启浏览器后再打开 ToDou。')
+        : action === 'retry' ? t('另一窗口仍未关闭。') : ''
       if (returnedFromLogin) {
         // 只有未取得锁的回调窗口等待连接验证，不阻塞主窗口编辑本地数据库。
         await deviceConnectionReady
-        showStartupMessage(useDeviceConnection().message.value, t('请返回已经打开的 ToDou 窗口，在设置中查看网盘连接。'))
+        showStartupMessage(useDeviceConnection().message.value, t('请返回已经打开的 ToDou 窗口，在设置中查看网盘连接。'), Boolean(action), feedback)
       } else {
-        showStartupMessage(t('ToDou 正在另一窗口使用'), t('请先关闭另一窗口，再回到这里重试。这样可以保留最新内容，并避免重复提醒。'))
+        showStartupMessage(t('ToDou 正在另一窗口使用'),
+          action ? t('接管后，另一窗口会暂停编辑、同步和提醒。') : t('请关闭另一窗口后重试。找不到它时，也可以先重试，再在这里接管。'),
+          Boolean(action), feedback)
       }
       return
     }
     // 持锁窗口无需等待远端连接验证；挂载后由工作区初始化本地数据和提醒。
-    createApp(App, { returnedFromLogin }).mount(root)
+    if (parkedRoot && workspace) {
+      root.replaceWith(parkedRoot)
+      root = parkedRoot
+      parkedRoot = null
+      root.inert = true
+      try { await workspace.resumeWindowWorkspace() }
+      finally { root.inert = false }
+    } else {
+      workspace = createApp(App, { returnedFromLogin }).mount(root) as InstanceType<typeof App>
+    }
+    notice = null
+    stopListening = listenForWindowTakeover(yieldWorkspace)
+    if (action) root.querySelector<HTMLElement>('#todou-main-content')?.focus({ preventScroll: true })
   } catch (error) {
+    stopListening?.()
     sessionLease?.release()
     sessionLease = null
     showStartupMessage(t('暂时无法打开 ToDou'), error instanceof Error ? error.message : t('请重试。'))
   }
-}
-
-const showStartupMessage = (title: string, detail: string) => {
-  const root = document.querySelector<HTMLElement>('#app')!
-  const panel = document.createElement('main')
-  panel.className = 'app-shell tw:flex tw:flex-col tw:h-[100vh] tw:supports-[height:100dvh]:h-dvh tw:max-w-[1360px] tw:my-0 tw:mx-auto tw:pt-[calc(var(--space-2xl)+env(safe-area-inset-top))] tw:px-[56px] tw:pb-xl tw:le-1040:ge-821:px-lg tw:le-820:pt-[calc(var(--space-md)+env(safe-area-inset-top))] tw:le-820:px-[22px] tw:le-820:pb-[calc(80px+env(safe-area-inset-bottom))] tw:le-500:[&&]:px-sm'
-  const heading = document.createElement('h1')
-  heading.className = 'tw:text-text-display tw:text-display tw:font-normal tw:tracking-[-.04em] tw:leading-none'
-  heading.textContent = title
-  const message = document.createElement('p')
-  message.textContent = detail
-  message.setAttribute('role', 'status')
-  const retry = document.createElement('button')
-  retry.type = 'button'
-  retry.className = 'button tw:min-h-[44px] tw:rounded-[999px] tw:py-[10px] tw:px-[18px] tw:text-text tw:font-data tw:text-label tw:font-bold tw:leading-[normal] tw:tracking-[.06em] tw:uppercase tw:[transition:opacity_var(--motion-fast)_var(--ease-out),border-color_var(--motion-fast)_var(--ease-out),color_var(--motion-fast)_var(--ease-out),background-color_var(--motion-fast)_var(--ease-out)] tw:[&:hover:not(:active):not(:disabled)]:opacity-[.78] tw:active:opacity-100 tw:disabled:cursor-wait tw:disabled:opacity-50 tw:border-0'
-  retry.textContent = t('重试')
-  retry.addEventListener('click', () => { void startWorkspace() })
-  panel.append(heading, message, retry)
-  root.replaceChildren(panel)
 }
 
 if (workspacePage) void startWorkspace()

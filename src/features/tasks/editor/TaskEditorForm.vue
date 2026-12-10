@@ -117,14 +117,17 @@ function submitTagKeydown(event: KeyboardEvent) {
       <a v-if="savedUrl" :href="savedUrl" target="_blank" rel="noopener noreferrer" class="tw:justify-self-start tw:min-h-[44px] tw:content-center tw:text-text tw:underline tw:underline-offset-[3px]">{{ t('打开链接') }}<span class="sr-only">（{{ t('在新标签页中打开') }}）</span></a>
     </div>
 
-    <div class="field tw:grid tw:gap-xs tw:mb-md tw:[container-type:inline-size]">
-      <span class="field-label tw:text-muted tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.06em] tw:uppercase">{{ t('状态') }}</span>
-      <SegmentedControl v-model="draft.status" class="tw:justify-self-start" single-line :options="statuses" :label="t('状态')" />
+    <div class="field tw:grid tw:gap-xs tw:mb-md">
+      <NothingInput v-model="draft.status" kind="select" :label="t('状态')" show-label :options="statuses" />
     </div>
 
     <div class="field tw:grid tw:gap-xs tw:mb-md tw:content-start">
       <span class="field-label tw:text-muted tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.06em] tw:uppercase">{{ t('优先级') }}</span>
       <SegmentedControl v-model="draft.priority" class="tw:justify-self-start" :options="priorities" :label="t('优先级')" />
+    </div>
+
+    <div class="field tw:grid tw:gap-xs tw:mb-md">
+      <NothingInput v-model="draft.planDay" :label="t('计划日期')" show-label type="date" :min-year="1" :placeholder="t('无计划日期')" />
     </div>
 
     <div class="field-grid tw:grid tw:grid-cols-[1fr_1fr] tw:gap-md tw:le-500:grid-cols-[1fr] tw:le-500:gap-0">

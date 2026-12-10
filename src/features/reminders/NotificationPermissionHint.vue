@@ -22,9 +22,9 @@ function requestPermission() {
 </script>
 
 <template>
-  <div class="permission-hint" role="status">
-    <span>{{ hintText }}</span>
-    <button v-if="effectivePermission === 'default'" class="permission-hint-btn action-button is-quiet" type="button" @click="requestPermission">{{ t('允许系统通知') }}</button>
+  <div class="permission-hint">
+    <span role="status">{{ hintText }}</span>
+    <button v-if="effectivePermission === 'default'" class="permission-hint-btn button button-link" type="button" @click="requestPermission">{{ t('允许系统通知') }}</button>
   </div>
 </template>
 

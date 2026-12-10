@@ -37,6 +37,7 @@ function strategyValue(value: string | number) {
         :label="t('全局父任务完成策略')"
         kind="select"
         show-label
+        :disabled="disabled"
         @update:model-value="emit('update-default-strategy', strategyValue($event))">
         <option value="">{{ t('尚未设置') }}</option>
         <option v-for="(label, value) in strategyLabels" :key="value" :value="value">{{ label }}</option>

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { getLocale, t } from '../../shared/i18n'
 import { syncFeedbackText } from '../sync/connectionFeedback'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import NothingInput from '../../shared/ui/NothingInput.vue'
 import type { BackupControls } from './useIndependentBackups'
 import type { BackupDestination, BackupLocation } from './independentBackups'
 
 const props = defineProps<{ backups: BackupControls; disabled: boolean }>()
-const emit = defineEmits<{ preview: [file: File] }>()
+const emit = defineEmits<{ preview: [source: () => Promise<File>, trigger: HTMLButtonElement] }>()
 const connectedFolder = computed(() => props.backups.connectedFolder.value)
 const schedule = computed(() => props.backups.schedule.value)
 const busy = computed(() => props.backups.busy.value)
@@ -24,11 +24,51 @@ const destination = shallowRef<BackupDestination>(schedule.value.destination)
 const deletion = shallowRef('')
 const backupLabels = { recovery: '本机恢复副本', manual: '手动', auto: '自动' } as const
 const placeLabel = (place: BackupLocation) => place === 'local' ? t('本机') : 'WebDAV'
+const rowTime = (time: number) => new Date(time).toLocaleString(getLocale())
+const localListButton = useTemplateRef<HTMLButtonElement>('localListButton')
+const webdavListButton = useTemplateRef<HTMLButtonElement>('webdavListButton')
+const keepButtons = new Map<string, HTMLButtonElement>()
+const deleteButtons = new Map<string, HTMLButtonElement>()
 
-watch(connectedFolder, (next) => { folder.value = next })
-watch(schedule, (next) => {
-  minutes.value = next.minutes
-  destination.value = next.destination
+function setButtonRef(map: Map<string, HTMLButtonElement>, name: string, el: unknown) {
+  if (el) map.set(name, el as HTMLButtonElement)
+  else map.delete(name)
+}
+
+function previewBackup(place: BackupLocation, name: string, event: MouseEvent) {
+  emit('preview', () => props.backups.readBackupFile(place, name), event.currentTarget as HTMLButtonElement)
+}
+
+async function startDeletion(name: string) {
+  deletion.value = name
+  await nextTick()
+  keepButtons.get(name)?.focus?.()
+}
+
+async function cancelDeletion(name: string) {
+  deletion.value = ''
+  await nextTick()
+  deleteButtons.get(name)?.focus?.()
+}
+
+async function confirmDeletion(place: BackupLocation, name: string) {
+  const index = listing.value.findIndex(row => row.name === name)
+  await props.backups.remove(place, name)
+  if (!listing.value.some(row => row.name === name)) deletion.value = ''
+  await nextTick()
+  const fallbackRow = listing.value[Math.min(index, listing.value.length - 1)]
+  const target = (deletion.value === name ? keepButtons.get(name) : undefined)
+    ?? (fallbackRow ? deleteButtons.get(fallbackRow.name) : undefined)
+    ?? (place === 'local' ? localListButton.value : webdavListButton.value)
+  target?.focus?.()
+}
+
+watch(connectedFolder, (next, previous) => {
+  if (folder.value === previous) folder.value = next
+})
+watch(schedule, (next, previous) => {
+  if (String(minutes.value) === String(previous.minutes)) minutes.value = next.minutes
+  if (destination.value === previous.destination) destination.value = next.destination
 })
 
 async function connect() {
@@ -43,13 +83,13 @@ async function list(place: BackupLocation) {
 
 <template>
   <div class="independent-backups">
-    <h3 class="backup-heading">{{ t('独立备份') }}</h3>
+    <h4 class="backup-heading">{{ t('独立备份') }}</h4>
     <fieldset class="backup-fieldset" :disabled="disabled || busy">
       <legend class="sr-only">{{ t('独立备份') }}</legend>
       <div class="actions">
-        <button class="action-button" type="button" @click="backups.manual('local')">{{ t('备份到本机') }}</button>
-        <button class="action-button" type="button" :disabled="!connectedFolder" @click="backups.manual('webdav')">{{ t('备份到 WebDAV') }}</button>
-        <button class="action-button" type="button" :disabled="!connectedFolder" @click="backups.manual('both')">{{ t('两处都备份') }}</button>
+        <button class="button button-quiet" type="button" @click="backups.manual('local')">{{ t('备份到本机') }}</button>
+        <button class="button button-quiet" type="button" :disabled="!connectedFolder" @click="backups.manual('webdav')">{{ t('备份到 WebDAV') }}</button>
+        <button class="button button-quiet" type="button" :disabled="!connectedFolder" @click="backups.manual('both')">{{ t('两处都备份') }}</button>
       </div>
       <details class="backup-details">
         <summary class="disclosure-summary">{{ t('WebDAV 备份目录') }}</summary>
@@ -60,8 +100,8 @@ async function list(place: BackupLocation) {
           <NothingInput v-model="username" :label="t('账号')" show-label autocomplete="username" required />
           <NothingInput v-model="password" :label="t('应用密码')" show-label type="password" autocomplete="off" required />
           <div class="actions">
-            <button class="action-button is-primary" type="submit">{{ t('验证并连接') }}</button>
-            <button v-if="connectedFolder" class="action-button" type="button" @click="backups.disconnect()">{{ t('断开备份目录') }}</button>
+            <button class="button button-primary" type="submit">{{ t('验证并连接') }}</button>
+            <button v-if="connectedFolder" class="button button-quiet" type="button" @click="backups.disconnect()">{{ t('断开备份目录') }}</button>
           </div>
         </form>
       </details>
@@ -73,31 +113,31 @@ async function list(place: BackupLocation) {
           <NothingInput v-model="destination" kind="select" :label="t('位置')" show-label :disabled="disabled || busy">
             <option value="local">{{ t('本机') }}</option><option value="webdav">WebDAV</option><option value="both">{{ t('本机和 WebDAV') }}</option>
           </NothingInput>
-          <div class="actions"><button class="action-button is-primary" type="submit">{{ t('保存自动备份设置') }}</button></div>
+          <div class="actions"><button class="button button-primary" type="submit">{{ t('保存自动备份设置') }}</button></div>
         </form>
       </details>
       <details class="backup-details">
         <summary class="disclosure-summary">{{ t('查看与恢复备份') }}</summary>
         <div class="actions">
-          <button class="action-button" type="button" @click="list('local')">{{ t('查看本机备份') }}</button>
-          <button class="action-button" type="button" :disabled="!connectedFolder" @click="list('webdav')">{{ t('查看 WebDAV 备份') }}</button>
+          <button ref="localListButton" class="button button-quiet" type="button" @click="list('local')">{{ t('查看本机备份') }}</button>
+          <button ref="webdavListButton" class="button button-quiet" type="button" :disabled="!connectedFolder" @click="list('webdav')">{{ t('查看 WebDAV 备份') }}</button>
         </div>
         <p v-if="listingPlace && !listing.length" class="backup-note tw:text-center">{{ t('{0}还没有独立备份。', placeLabel(listingPlace)) }}</p>
         <ul v-if="listingPlace && listing.length" class="backup-list" :aria-label="t('{0}备份列表', placeLabel(listingPlace))">
           <li v-for="row in listing" :key="row.kind === 'recovery' ? row.kind : row.name" class="backup-item">
-            <span>{{ new Date(row.time).toLocaleString(getLocale()) }} · {{ t(backupLabels[row.kind]) }}</span>
+            <span>{{ rowTime(row.time) }} · {{ t(backupLabels[row.kind]) }}</span>
             <div v-if="deletion !== row.name" class="actions">
-              <button class="action-button" type="button" @click="backups.preview(listingPlace, row.name, file => emit('preview', file))">{{ t('预览恢复') }}</button>
-              <button class="action-button" type="button" @click="deletion = row.name">{{ t('删除备份') }}</button>
+              <button class="button button-quiet" type="button" :aria-label="t('预览恢复：{0}', rowTime(row.time))" @click="previewBackup(listingPlace, row.name, $event)">{{ t('预览恢复') }}</button>
+              <button :ref="el => setButtonRef(deleteButtons, row.name, el)" class="button button-quiet" type="button" :aria-label="t('删除备份：{0}', rowTime(row.time))" @click="startDeletion(row.name)">{{ t('删除备份') }}</button>
             </div>
             <div v-else class="actions">
-              <button class="action-button" type="button" @click="deletion = ''">{{ t('保留备份') }}</button>
-              <button class="action-button is-danger" type="button" @click="backups.remove(listingPlace, row.name)">{{ t('确认删除此份备份') }}</button>
+              <button :ref="el => setButtonRef(keepButtons, row.name, el)" class="button button-quiet" type="button" @click="cancelDeletion(row.name)">{{ t('保留备份') }}</button>
+              <button class="button button-danger" type="button" @click="confirmDeletion(listingPlace, row.name)">{{ t('确认删除此份备份') }}</button>
             </div>
           </li>
         </ul>
       </details>
-      <button v-if="retry" class="action-button" type="button" @click="backups.repeat()">{{ t('重试未完成的位置') }}</button>
+      <button v-if="retry" class="button button-quiet" type="button" @click="backups.repeat()">{{ t('重试未完成的位置') }}</button>
     </fieldset>
     <p v-if="busy || message" class="backup-note" role="status">{{ busy ? t('正在处理备份…') : syncFeedbackText(message) }}</p>
   </div>

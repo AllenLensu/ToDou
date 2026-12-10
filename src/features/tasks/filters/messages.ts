@@ -1,6 +1,9 @@
 export default {
   '搜索与筛选': 'Search and filters',
   '搜索与筛选（已应用）': 'Search and filters (applied)',
+  '筛选与预设': 'Filters and presets',
+  '筛选与预设（已应用）': 'Filters and presets (applied)',
+  '搜索任务（已应用）': 'Search tasks (applied)',
   "常用筛选": "Saved filters",
   "筛选条件": "Filters",
   "清除筛选": "Clear filters",

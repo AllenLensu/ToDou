@@ -7,15 +7,33 @@
   <link rel="icon" href="/favicon.svg">
   <title>找不到这个页面 · ToDou</title>
   <style>
-    @font-face { font-family: ToDou; src: url('/fonts/LXGWNeoXiHeiScreenFull.ttf') format('truetype'); font-display: swap; }
-    body { margin: 0; background: #f7f6f1; color: #181818; font-family: ToDou, sans-serif; }
+    @font-face { font-family: 'Space Grotesk'; src: url('/fonts/SpaceGrotesk-wght.ttf') format('truetype'); font-style: normal; font-weight: 300 700; font-display: swap; }
+    @font-face { font-family: 'Space Mono'; src: url('/fonts/SpaceMono-Regular.ttf') format('truetype'); font-style: normal; font-weight: 400; font-display: swap; }
+    @font-face { font-family: '霞鹜新晰黑-屏幕阅读增强版'; src: url('/fonts/lxgw-neo-xihei/lxgw-neo-xihei-00-core.woff2') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
+    :root {
+      --font-cjk: '霞鹜新晰黑-屏幕阅读增强版', 'LXGW Neo XiHei Screen';
+      --font-ui: 'Space Grotesk', var(--font-cjk), system-ui, sans-serif;
+      --font-data: 'Space Mono', var(--font-cjk), ui-monospace, SFMono-Regular, Consolas, monospace;
+      --bg: #f7f6f1;
+      --text: #1b1b1a;
+      --text-display: #000000;
+      --muted: #5d5d59;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --text: #e8e8e8;
+        --text-display: #ffffff;
+        --muted: #a4a4a4;
+      }
+    }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-ui); }
     main { margin: 18vh auto; max-width: 32rem; padding: 0 24px; }
-    small { font: 0.875rem monospace; }
-    h1 { margin-block: 16px 28px; font-size: clamp(2rem, 5vw, 3rem); font-weight: 400; }
+    small { font: 400 0.875rem/1.4 var(--font-data); letter-spacing: .06em; color: var(--muted); }
+    h1 { margin-block: 16px 28px; color: var(--text-display); font-size: clamp(2rem, 5vw, 3rem); font-weight: 400; letter-spacing: -.04em; }
     a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: 4px; -webkit-tap-highlight-color: transparent; }
     a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     a:active { text-decoration-thickness: 2px; }
-    @media (prefers-color-scheme: dark) { body { background: #080808; color: #eee; } }
   </style>
 </head>
 <body>

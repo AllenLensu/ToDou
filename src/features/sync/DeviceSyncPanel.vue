@@ -8,7 +8,7 @@ import { computed } from 'vue'
 import type { DeviceSyncControls } from './useDeviceSync'
 import { useOptionalCloudSync } from './cloudSyncContext'
 import type { FieldChange, FieldValue } from './fieldMerge'
-import SegmentedControl from '../../shared/ui/SegmentedControl.vue'
+import NothingInput from '../../shared/ui/NothingInput.vue'
 import PendingSyncDetails from './PendingSyncDetails.vue'
 import { readRecurrence } from '../tasks/recurrence/recurrence'
 
@@ -29,6 +29,11 @@ const intervalOptions = computed(() => [
   { value: '60', label: t('1小时') },
   { value: '0', label: t('手动') },
 ])
+const intervalHelp = computed(() => sync.value.minutes === 1
+  ? t('保存后即上传。')
+  : sync.value.minutes === 0
+    ? t('打开应用或恢复联网时仍会同步。')
+    : undefined)
 
 const fieldNames = computed<Record<string, string>>(() => ({
   title: t('标题'), notes: t('备注'), url: t('链接'), priority: t('优先级'), status: t('任务状态'), dueAt: t('截止时间'),
@@ -83,19 +88,24 @@ function displayDate(value: string | null) {
 <template>
   <section class="settings-panel sync-panel tw:max-w-[680px] tw:mt-section tw:[.settings-view_&]:max-w-none tw:[.settings-view_>&:first-child]:mt-0" aria-labelledby="task-sync-title">
     <div class="section-heading compact-heading tw:mb-md tw:flex tw:justify-between tw:items-start tw:gap-md">
-      <h2 id="task-sync-title" class="tw:text-text-display tw:text-body tw:font-normal tw:tracking-[-.02em] tw:leading-[1.2]">{{ t('待办同步') }}</h2>
+      <h3 id="task-sync-title" class="tw:text-text-display tw:text-body tw:font-medium tw:tracking-[-.01em] tw:leading-[1.3]">{{ t('待办同步') }}</h3>
       <span class="save-hint tw:font-data tw:tracking-[.08em] tw:uppercase tw:text-dim tw:text-label">{{ sync.busy ? t('同步中') : sync.enabled ? t('已启用') : t('已暂停') }}</span>
     </div>
     <PendingSyncDetails :sync="sync" />
     <template v-if="sync.enabled">
-      <fieldset class="tw:min-w-0 tw:m-0 tw:p-0 tw:border-0 tw:disabled:opacity-50" :disabled="sync.busy">
-        <legend class="tw:mb-xs tw:p-0 tw:text-muted tw:text-label">{{ t('同步间隔') }}</legend>
-        <SegmentedControl class="interval-options tw:bg-surface-raised" :label="t('同步间隔')" size="compact"
-          :options="intervalOptions" :model-value="String(sync.minutes)"
-          @update:model-value="sync.setMinutes(Number($event))" />
-        <p v-if="sync.minutes === 1" class="tw:mt-xs tw:mb-sm tw:text-dim tw:text-label tw:leading-[1.5]">{{ t('保存后即上传。') }}</p>
-        <p v-else-if="sync.minutes === 0" class="tw:mt-xs tw:mb-sm tw:text-dim tw:text-label tw:leading-[1.5]">{{ t('打开应用或恢复联网时仍会同步。') }}</p>
-      </fieldset>
+      <div class="field tw:grid tw:gap-xs tw:mb-md">
+        <NothingInput
+          class="interval-options"
+          kind="select"
+          :label="t('同步间隔')"
+          show-label
+          :options="intervalOptions"
+          :model-value="String(sync.minutes)"
+          :disabled="sync.busy"
+          :help="intervalHelp"
+          @update:model-value="sync.setMinutes(Number($event))"
+        />
+      </div>
       <div class="reminder-actions settings-actions tw:flex tw:flex-wrap tw:gap-xs tw:justify-end tw:le-820:justify-start">
         <button type="button" class="button button-primary button-pointer-feedback tw:border-0" :disabled="sync.busy" @click="sync.synchronize">{{ t('立即同步') }}</button>
         <button type="button" class="button button-quiet button-pointer-feedback touch-target" @click="sync.pause">{{ t('暂停同步') }}</button>
@@ -116,16 +126,3 @@ function displayDate(value: string | null) {
     <p v-if="sync.message" class="inline-status error tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em] tw:text-accent-text" role="alert">{{ syncFeedbackText(sync.message) }}</p>
   </section>
 </template>
-
-<style scoped>
-.interval-options :deep(.segmented-option) {
-  letter-spacing: .06em;
-  transition: color var(--motion-fast) var(--ease-nothing);
-}
-@media (max-width: 500px) {
-  .interval-options :deep(.segmented-option) {
-    min-width: max-content;
-    padding-inline: 3px;
-  }
-}
-</style>

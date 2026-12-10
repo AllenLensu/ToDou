@@ -1,12 +1,22 @@
 import type { ReminderRuntimeStateMap } from '../../reminders/reminderModel'
 import type { Task } from '../taskModel'
-import { isOverdue, scheduleWindow, snoozedTime, startOfLocalDay } from '../filters/taskFilters'
+import { scheduleWindow, snoozedTime, startOfLocalDay } from '../filters/taskFilters'
 import type { TaskListEntry } from '../list/taskHierarchy'
 import type { ChecklistRow } from '../../checklists/checklistDraft'
 
-type AgendaRow = { key: string; time: number; overdue: boolean } & ({ task: Task } | { check: ChecklistRow })
+type AgendaTiming = { time: number; overdue: boolean; previousPlan?: boolean; dateOnly?: string | null }
+type AgendaRow = AgendaTiming & { key: string } & ({ task: Task } | { check: ChecklistRow })
 
-type TimedEntry = TaskListEntry & Partial<Pick<AgendaRow, 'time' | 'overdue'>>
+type TimedEntry = TaskListEntry & Partial<AgendaTiming>
+
+function groupOrder(row: AgendaTiming) {
+  if (row.previousPlan) return 1
+  return row.overdue ? 0 : 2
+}
+
+export function compareAgendaTiming(a: AgendaTiming, b: AgendaTiming) {
+  return groupOrder(a) - groupOrder(b) || a.time - b.time || (a.dateOnly ?? '').localeCompare(b.dateOnly ?? '')
+}
 
 /** Only the live timeline supplies list times computed for this same filter, clock and reminder state. */
 export function buildAgenda(entries: readonly TimedEntry[], checks: readonly ChecklistRow[], filter: 'today' | 'upcoming', now: Date, runtime: ReminderRuntimeStateMap, useListTimes = false): AgendaRow[] {
@@ -14,17 +24,17 @@ export function buildAgenda(entries: readonly TimedEntry[], checks: readonly Che
   const window = scheduleWindow(filter, now, runtime)
   for (const entry of entries) {
     const { task } = entry
-    const timing = useListTimes ? entry : undefined
-    const time = timing?.time ?? window.taskTime(task)
-    if (time !== null) rows.push({ key: 'task:' + task.id, task, time,
-      overdue: filter === 'today' && (timing?.overdue ?? isOverdue(task, now)) })
+    const timing = useListTimes && entry.time !== undefined && entry.overdue !== undefined
+      ? { time: entry.time, overdue: entry.overdue, previousPlan: entry.previousPlan, dateOnly: entry.dateOnly }
+      : window.timing(task)
+    if (timing) rows.push({ key: 'task:' + task.id, task, ...timing })
   }
   for (const check of checks) {
     if (!check.remindAt) continue
     const time = snoozedTime(runtime, 'checklist', check.id) ?? Date.parse(check.remindAt)
     if (Number.isFinite(time)) rows.push({ key: 'checklist:' + check.id, check, time, overdue: false })
   }
-  return rows.sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.time - b.time || a.key.localeCompare(b.key))
+  return rows.sort((a, b) => compareAgendaTiming(a, b) || a.key.localeCompare(b.key))
 }
 
 export type GroupedAgendaRow = AgendaRow & { group: string }
@@ -40,7 +50,7 @@ export function formatAgendaText(rows: readonly GroupedAgendaRow[], locale: stri
       lines.push(row.group)
       previousGroup = row.group
     }
-    const time = (row.overdue ? dateAndTime : clock).format(row.time)
+    const time = row.dateOnly ?? (row.overdue ? dateAndTime : clock).format(row.time)
     const label = 'task' in row ? labels.task : labels.checklist
     const title = ('task' in row ? row.task.title : row.check.title).replace(/[\r\n\u2028\u2029]+/g, ' ')
     lines.push(`- [ ] ${time} ${label} ${title}`)

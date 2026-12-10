@@ -1,5 +1,7 @@
 import { t } from '../i18n'
 import { writeTransaction } from './transaction'
+import { indexedRecoveryCopies, type CopyArchive } from './kvvfsArchive'
+import { newId } from './transform'
 import sqlite3InitModule, {
   type Database,
   type SqlValue,
@@ -21,9 +23,9 @@ export type PersistentDatabase = Database & {
   [DATABASE_NEEDS_PERSIST]?: boolean
 }
 
-const CURRENT_SCHEMA_VERSION = 8
+const CURRENT_SCHEMA_VERSION = 9
 
-export type LocalDatabaseErrorKind = 'unsupported' | 'quota' | 'corrupt' | 'migration' | 'unknown'
+export type LocalDatabaseErrorKind = 'engine-load' | 'unsupported' | 'quota' | 'corrupt' | 'migration' | 'unknown'
 
 /** 统一各本地后端的打开错误，让界面按有限的错误类别提供下一步操作。 */
 export class LocalDatabaseError extends Error {
@@ -39,6 +41,17 @@ export class LocalDatabaseError extends Error {
 }
 
 const rawErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
+
+export async function loadSqliteEngine(): Promise<Sqlite3Static> {
+  try {
+    return await sqlite3InitModule()
+  } catch (error) {
+    if (rawErrorMessage(error).includes('both async and sync fetching of the wasm failed')) {
+      throw new LocalDatabaseError('engine-load', t('未能加载 SQLite 引擎，请确认本地预览服务已启动，然后重新打开本地数据'), error)
+    }
+    throw error
+  }
+}
 
 const errorKindFor = (message: string): LocalDatabaseErrorKind => {
   const normalized = message.toLocaleLowerCase()
@@ -200,7 +213,6 @@ const writeSchemaVersion = (db: Database, version: number) => {
 
 export const migrateTaskDatabase = (db: Database) => {
   db.exec('PRAGMA foreign_keys = ON')
-  db.exec(BASE_SCHEMA)
   db.exec('CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
   if (!rowsFor(db, "SELECT value FROM schema_meta WHERE key = 'version'")[0]) writeSchemaVersion(db, 1)
 
@@ -208,6 +220,10 @@ export const migrateTaskDatabase = (db: Database) => {
   if (version > CURRENT_SCHEMA_VERSION) {
     throw new Error(t('本地数据库版本 {0} 高于当前应用支持的版本 {1}', version, CURRENT_SCHEMA_VERSION))
   }
+  if (version >= 9 && !rowsFor(db, "SELECT 1 FROM pragma_table_info('tasks') WHERE name='plan_day'").length) {
+    throw new Error(t('本地数据库结构损坏，缺少字段 {0}。', 'tasks.plan_day'))
+  }
+  db.exec(BASE_SCHEMA)
   // 每个版本独立提交。失败时保留原错误，已完成的版本可直接用于下次重试。
   function migrateTo(target: number, change?: () => void) {
     if (version >= target) return
@@ -246,6 +262,13 @@ export const migrateTaskDatabase = (db: Database) => {
   })
   migrateTo(7, () => ensureColumns(db, 'tasks', ['reminder_settings']))
   migrateTo(8, () => ensureColumns(db, 'categories', ['follow_up_minutes'], 'INTEGER'))
+  migrateTo(9, () => {
+    ensureColumns(db, 'tasks', ['plan_day'], "TEXT CHECK (plan_day IS NULL OR (length(plan_day) = 10 AND substr(plan_day, 1, 4) <> '0000' AND date(plan_day, '+0 days') IS plan_day))")
+    // Older history rows can predate per-task reminders as well as planned days.
+    db.exec(`UPDATE task_history SET snapshot_json = json_insert(snapshot_json, '$.planDay', NULL, '$.reminderSettings', NULL)
+      WHERE CASE WHEN json_valid(snapshot_json) THEN json_type(snapshot_json) = 'object'
+        AND (json_type(snapshot_json, '$.planDay') IS NULL OR json_type(snapshot_json, '$.reminderSettings') IS NULL) END`)
+  })
 
   // 补齐曾中断初始化的旧库；单凭版本号不能保证列和索引完整。
   ensureColumns(db, 'categories', ['follow_up_minutes'], 'INTEGER')
@@ -260,9 +283,21 @@ export const migrateTaskDatabase = (db: Database) => {
   if (readSchemaVersion(db) !== CURRENT_SCHEMA_VERSION) throw new Error(t('本地数据库迁移未完成'))
 }
 
-const createDatabase = (sqlite3: Sqlite3Static): Database => {
-  if (sqlite3.oo1.JsStorageDb) return new sqlite3.oo1.JsStorageDb('local')
-  throw new Error(t('当前浏览器不支持可持久化的 SQLite WASM 存储'))
+export const openKvvfsDatabase = async (
+  sqlite3: Sqlite3Static, copies: Pick<CopyArchive, 'preserve'> = indexedRecoveryCopies(globalThis.indexedDB),
+): Promise<Database> => {
+  if (!sqlite3.oo1.JsStorageDb) throw new Error(t('当前浏览器不支持可持久化的 SQLite WASM 存储'))
+  const db = new sqlite3.oo1.JsStorageDb('local')
+  try {
+    if (rowsFor(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").length && needsUpgrade(db)) {
+      await copies.preserve(`todou.before-schema-${CURRENT_SCHEMA_VERSION}-${Date.now()}-${newId()}.sqlite3`,
+        sqlite3.capi.sqlite3_js_db_export(db))
+    }
+    return db
+  } catch (error) {
+    try { db.close() } catch { /* preserve the backup failure */ }
+    throw error
+  }
 }
 
 const OPFS_DATABASE_FILE = 'todou.sqlite3'
@@ -347,7 +382,7 @@ export const createSerialDatabasePersistence = (
 const needsUpgrade = (db: Database) => {
   const hasMetadata = rowsFor(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'").length > 0
   if (!hasMetadata || readSchemaVersion(db) < CURRENT_SCHEMA_VERSION) return true
-  // 本地导出格式为 8；同步元数据单独演进，同应用版本缺少该表时也需先留升级副本。
+  // 同步元数据单独演进，同应用版本缺少该表时也需先留升级副本。
   return rowsFor(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sync_meta'").length === 0
 }
 
@@ -421,9 +456,9 @@ export const openOpfsDatabase = async (sqlite3: Sqlite3Static, directory: FileSy
 export const openTaskDatabase = async (): Promise<PersistentDatabase> => {
   let db: Database | null = null
   try {
-    const sqlite3 = (await sqlite3InitModule()) as Sqlite3Static
+    const sqlite3 = await loadSqliteEngine()
     const directory = await opfsDirectory()
-    db = directory ? await openOpfsDatabase(sqlite3, directory) : createDatabase(sqlite3)
+    db = directory ? await openOpfsDatabase(sqlite3, directory) : await openKvvfsDatabase(sqlite3)
     if (!(DATABASE_STORAGE_KIND in db)) (db as PersistentDatabase)[DATABASE_STORAGE_KIND] = 'kvvfs'
     const beforeChanges = db.changes(true, true)
     const beforeSchema = rowsFor(db, 'PRAGMA schema_version')[0]?.schema_version

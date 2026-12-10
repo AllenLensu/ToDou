@@ -25,6 +25,6 @@ export default {
   "结束后补发": "Notify when quiet hours end",
   "结束后按间隔追提醒": "Resume follow-ups at the usual interval afterward",
   "历史记录没有可恢复内容": "This history entry contains nothing to restore.",
-  '查看恢复差异：{0}': 'Review restore differences: {0}',
+  '查看恢复差异：{0}': 'Preview changes: {0}',
   '取回此字段：{0}': 'Restore this field: {0}',
 } as const

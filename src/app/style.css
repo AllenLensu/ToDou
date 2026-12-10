@@ -1,6 +1,7 @@
 /* 普通声明按 theme → legacy → utilities 层叠；项目样式在 legacy 层内保留导入顺序。
- * 不导入 Preflight，继续使用项目 reset；未分层的 scoped 普通声明优先于分层工具类，
- * 组件迁移时需同步移除重叠声明。
+ * 不导入 Preflight，继续使用项目 reset；单边边框配合 tw:border-solid 须显式带 tw:border-0，
+ * 字号 tw:text-display 与文字色 tw:text-text-display 区分使用；未分层的 scoped 普通声明
+ * 优先于分层工具类，组件迁移时需同步移除重叠声明。
  */
 @layer theme, legacy, utilities;
 @import 'tailwindcss/theme.css' layer(theme) prefix(tw);
@@ -52,7 +53,6 @@
   --color-dim: var(--dim);
   --color-accent: var(--accent);
   --color-accent-text: var(--accent-text);
-  --color-accent-subtle: var(--accent-subtle);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-interactive: var(--interactive);

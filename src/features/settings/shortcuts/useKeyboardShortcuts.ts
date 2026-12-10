@@ -10,6 +10,7 @@ export const QUICK_ADD_ID = 'todou-quick-add'
 export const TASK_TITLE_ID = 'todou-task-title'
 
 type Options = {
+  suspended?: MaybeRefOrGetter<boolean>
   view: MaybeRefOrGetter<AppView>
   entries: MaybeRefOrGetter<readonly TaskListEntry[]>
   selectedId: MaybeRefOrGetter<string | null>
@@ -29,6 +30,18 @@ function isTypingTarget(target: EventTarget | null) {
   if (target.isContentEditable) return true
   if (target.closest('input, textarea, select, [role="combobox"], [role="listbox"], [data-nothing-picker]')) return true
   return false
+}
+
+/** 离开守卫、响铃横幅或模态弹窗打开时，禁止单键快捷键抢走焦点或误改任务。 */
+function hasBlockingOverlay() {
+  return Boolean(document.querySelector?.('.draft-leave-guard, .reminder-toast, dialog[open], [role="dialog"][aria-modal="true"]'))
+}
+
+/** 焦点停在任务行之外的按钮或导航控件时，单键 n / / 不应劫持当前控件焦点。 */
+function isNonTaskInteractiveControl(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.closest('[data-task-id]')) return false
+  return Boolean(target.closest('button, a[href], summary, [role="button"], [role="link"], [role="radio"], [role="tab"]'))
 }
 
 function focusById(id: string) {
@@ -81,7 +94,7 @@ export function useKeyboardShortcuts(options: Options) {
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.isComposing || event.keyCode === 229) return
+    if (toValue(options.suspended) || event.isComposing || event.keyCode === 229) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
       if (toValue(options.isEditing) && toValue(options.view) === 'tasks') void options.save()
@@ -121,14 +134,19 @@ export function useKeyboardShortcuts(options: Options) {
     const allowSingleKey = toValue(options.singleKeyShortcuts ?? singleKeyShortcutsEnabled)
 
     if (key === '/' && !inTrash) {
-      if (!allowSingleKey) return
-      const toggle = document.getElementById('todou-search-filter-toggle')
-      if (toggle?.getAttribute('aria-expanded') === 'false' && toggle.getClientRects().length) {
+      if (!allowSingleKey || hasBlockingOverlay() || isNonTaskInteractiveControl(event.target)) return
+      if (focusById('todou-task-search')) {
         event.preventDefault()
-        toggle.click()
-      } else if (focusById('todou-task-search')) event.preventDefault()
+      } else {
+        const searchToggle = document.getElementById('todou-mobile-search-toggle')
+        if (searchToggle?.getAttribute('aria-expanded') === 'false' && searchToggle.getClientRects().length) {
+          event.preventDefault()
+          searchToggle.click()
+        }
+      }
     } else if (key === 'n' && !inTrash) {
-      if (allowSingleKey && focusById(QUICK_ADD_ID)) event.preventDefault()
+      if (!allowSingleKey || hasBlockingOverlay() || isNonTaskInteractiveControl(event.target)) return
+      if (focusById(QUICK_ADD_ID)) event.preventDefault()
     } else if (key === 'ArrowDown' || key === 'ArrowUp') {
       // 仅在页面主体或任务列表区内响应方向键切换任务，避免劫持导航栏、筛选器或详情控件的键盘滚动。
       const target = event.target instanceof HTMLElement ? event.target : null
@@ -140,6 +158,7 @@ export function useKeyboardShortcuts(options: Options) {
       if (event.target instanceof HTMLElement && event.target !== document.body) return
       if (selectedTask() && !inTrash && focusById(TASK_TITLE_ID)) event.preventDefault()
     } else if (!inTrash && (key === 'Delete' || (key === 'x' && allowSingleKey))) {
+      if (hasBlockingOverlay()) return
       const task = selectedTask()
       if (task) {
         event.preventDefault()

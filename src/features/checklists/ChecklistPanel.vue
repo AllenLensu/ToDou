@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, inject, reactive } from 'vue'
+import { computed, inject, reactive, useTemplateRef } from 'vue'
 import { t } from '../../shared/i18n'
+import { useDetailRowMotion } from '../../shared/ui/useDetailRowMotion'
 
 // 当前任务的检查项编辑区：自身持有新建检查项草稿并通过 usePendingEditorDraft 纳入离开守卫；
 // 提交、编辑及状态操作通过检查项上下文或显式事件交给工作区调用存储层。
@@ -77,25 +78,34 @@ function submitKeydown(event: KeyboardEvent) {
   void submitNewChecklist()
 }
 
+const panel = useTemplateRef<HTMLElement>('panel')
+
 function prepareRowLeave(row: Element) {
-  if (row.contains(document.activeElement)) {
+  if (typeof document !== 'undefined' && row.contains(document.activeElement)) {
     const neighbor = [row.nextElementSibling, row.previousElementSibling].find(el => el && !el.hasAttribute('inert'))
     const edit = props.items.length ? neighbor?.querySelector<HTMLElement>('.checklist-edit-button') : null
     const target = edit ?? document.getElementById('todou-checklist-title')
     target?.focus({ preventScroll: true })
   }
-  row.setAttribute('inert', '')
 }
+
+const rowMotion = useDetailRowMotion({
+  items: () => props.items,
+  itemKey: item => (item as ChecklistItem).id,
+  resolveList: () => panel.value?.querySelector<HTMLElement>(':scope > .selected-checklist') ?? null,
+  resolvePanel: () => panel.value,
+  onFocusBeforeLeave: prepareRowLeave,
+})
 </script>
 
 <template>
-  <section class="checklist-panel tw:max-w-[680px] tw:mt-section" :aria-label="t('检查项')">
+  <section ref="panel" class="checklist-panel tw:max-w-[680px] tw:mt-section" :aria-label="t('检查项')">
     <div class="section-heading history-heading tw:flex tw:justify-between tw:items-start tw:gap-md tw:mb-md">
-      <h2 class="tw:m-0 tw:text-text-display tw:text-body tw:font-normal tw:tracking-[-.02em] tw:leading-[1.2]">{{ t('检查项') }}</h2>
+      <h2 class="tw:m-0 tw:text-text-display tw:text-subheading tw:font-medium tw:tracking-[-.025em] tw:leading-[1.3]">{{ t('检查项') }}</h2>
       <span class="save-hint tw:font-data tw:tracking-[.08em] tw:uppercase tw:text-dim tw:text-label">{{ t('{0} 项', items.length) }}</span>
     </div>
-    <TransitionGroup appear name="detail-row" tag="div" class="selected-checklist tw:grid tw:gap-px" @before-leave="prepareRowLeave">
-      <div v-for="item in items" :key="item.id" class="detail-motion-row">
+    <TransitionGroup :css="false" tag="div" class="selected-checklist tw:grid tw:gap-px" :role="items.length ? 'list' : undefined" :aria-label="items.length ? t('检查项列表') : undefined" @enter="rowMotion.enter" @before-leave="rowMotion.beforeLeave" @leave="rowMotion.leave">
+      <div v-for="item in items" :key="item.id" :data-detail-row-key="item.id" class="detail-motion-row" role="listitem">
         <ChecklistItemRow :item="item" :parent-status="parentStatus" :save-item="saveItem" :edit-drafts="edits" @toggle="emit('toggle', item)" @remove="emit('remove', item)" />
       </div>
     </TransitionGroup>

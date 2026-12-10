@@ -17,6 +17,7 @@ function setIsolationHeaders(server: { middlewares: Connect.Server }) {
 
 // 网页／PWA 使用默认根路径并输出到 dist/web。
 export default defineConfig({
+  base: '/ToDou/',
   plugins: [vue(), tailwindcss(), {
     name: 'todou-isolation-headers',
     configureServer: setIsolationHeaders,

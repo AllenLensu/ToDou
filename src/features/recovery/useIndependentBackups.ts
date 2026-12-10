@@ -148,6 +148,16 @@ export function useIndependentBackups(capture: (manual: boolean) => Promise<Loca
 
   function clearListing() { listing.value = []; listingPlace.value = null }
 
+  function reloadAfterHandoff() {
+    schedule.value = readSchedule()
+    connectedFolder.value = configuredWebDav()?.url ?? ''
+    lastBackupAt.value = readLastBackupAt()
+    // A manual retry and its list of destinations were prepared under the previous lease.
+    retry.value = null
+    clearListing()
+    message.value = ''
+  }
+
   async function connect(url: string, username: string, password: string) {
     await run(async () => {
       if (!username.trim() || username.includes(':') || !password) throw new Error(t('请填写 WebDAV 账号和应用密码。'))
@@ -246,11 +256,9 @@ export function useIndependentBackups(capture: (manual: boolean) => Promise<Loca
     })
   }
 
-  async function preview(place: BackupLocation, name: string, importFile: (file: File) => void) {
-    await run(async () => {
-      const content = await readBackup(filesAt(place), name)
-      importFile(new File([content], name, { type: 'application/json' }))
-    })
+  async function readBackupFile(place: BackupLocation, name: string) {
+    const content = await readBackup(filesAt(place), name)
+    return new File([content], name, { type: 'application/json' })
   }
 
   async function remove(place: BackupLocation, name: string) {
@@ -292,13 +300,14 @@ export function useIndependentBackups(capture: (manual: boolean) => Promise<Loca
     connect,
     disconnect,
     setSchedule,
+    reloadAfterHandoff,
     updateLocalRecovery,
     prepareLocalRecovery: () => updateLocalRecovery(true),
     backupOnPageExit,
     manual,
     repeat,
     list,
-    preview,
+    readBackupFile,
     remove,
   }
 }

@@ -1,6 +1,6 @@
 import { t } from '../../../shared/i18n'
 export const graphBase = 'https://graph.microsoft.com/v1.0'
-export type HttpReply = { status: number; body: string }
+export type HttpReply = { status: number; body: string; etag?: string | null }
 type Scope = 'token' | 'graph' | 'download' | 'webdav'
 
 // JSON 解析异常可能夹带令牌或签名下载地址，因此只返回固定诊断，不回显响应正文。
@@ -19,7 +19,7 @@ export async function request(scope: Scope, method: string, url: string, headers
       method, headers, body, mode: 'cors', credentials: 'omit', redirect: 'error',
       cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(90_000),
     })
-    return { status: response.status, body: await response.text() }
+    return { status: response.status, body: await response.text(), etag: response.headers?.get('etag') }
   } catch {
     // fetch 异常可能带请求地址；只给固定提示，避免令牌或签名 URL 进入应用诊断。
     if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(t('设备已断网，请恢复联网后重试。'))

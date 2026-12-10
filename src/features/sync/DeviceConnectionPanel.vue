@@ -11,11 +11,11 @@ import SegmentedControl from '../../shared/ui/SegmentedControl.vue'
 
 const { connected, unreadable, busy, message, failed, returnedToOneDrive, connectDav, connectDrive, check, disconnect } = useDeviceConnection()
 const returnPhase = computed(() => authorizationReturnPhase(returnedToOneDrive.value, busy.value, message.value))
-const provider = shallowRef<'webdav' | 'onedrive'>(connected.value?.kind ?? (returnedToOneDrive.value ? 'onedrive' : 'webdav'))
 const providers = [
-  { value: 'webdav', label: 'WebDAV' },
   { value: 'onedrive', label: 'OneDrive' },
+  { value: 'webdav', label: 'WebDAV' },
 ] as const
+const provider = shallowRef<'webdav' | 'onedrive'>(connected.value?.kind ?? providers[0].value)
 const folder = shallowRef('')
 const username = shallowRef('')
 const password = shallowRef('')
@@ -39,7 +39,7 @@ async function connect(event: SubmitEvent) {
 <template>
   <section class="settings-panel device-connection tw:max-w-[680px] tw:mt-section tw:[.settings-view_&]:max-w-none tw:[.settings-view_>&:first-child]:mt-0 tw:[&_p]:[overflow-wrap:anywhere]" aria-labelledby="device-connection-title">
     <div class="section-heading compact-heading tw:mb-md tw:flex tw:justify-between tw:items-start tw:gap-md">
-      <h2 id="device-connection-title" class="tw:text-text-display tw:text-body tw:font-normal tw:tracking-[-.02em] tw:leading-[1.2]">{{ t('网盘连接') }}</h2>
+      <h3 id="device-connection-title" class="tw:text-text-display tw:text-body tw:font-medium tw:tracking-[-.01em] tw:leading-[1.3]">{{ t('网盘连接') }}</h3>
     </div>
     <template v-if="connected || unreadable">
       <p v-if="connected" class="settings-note tw:text-dim tw:leading-[1.5] tw:text-label tw:mt-[20px] tw:mx-0 tw:mb-sm">{{ connected.label }}</p>
@@ -71,6 +71,6 @@ async function connect(event: SubmitEvent) {
     </form>
     <AuthorizationReturnLoading v-if="returnPhase === 'loading'" />
     <p v-else-if="busy" class="inline-status tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em] tw:text-muted" role="status">{{ t('正在验证连接…') }}</p>
-    <p v-else-if="message" class="inline-status tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em] tw:text-muted" :class="{ error: failed }" :role="failed ? 'alert' : 'status'">{{ syncFeedbackText(message) }}</p>
+    <p v-else-if="message" class="inline-status tw:min-h-[24px] tw:font-data tw:text-label tw:font-normal tw:leading-[normal] tw:tracking-[.03em]" :class="failed ? 'error tw:text-accent-text' : 'tw:text-muted'" :role="failed ? 'alert' : 'status'">{{ syncFeedbackText(message) }}</p>
   </section>
 </template>

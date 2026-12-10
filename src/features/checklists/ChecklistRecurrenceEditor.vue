@@ -16,26 +16,37 @@ const active = computed(() => isChecklistRecurrenceActive({ recurrenceRule: mode
 const { rule, legacyText, config, changed, cadence, resetCadence } = useRecurrenceDraft(model)
 const selection = shallowRef<'this' | 'repeat' | 'follow_task'>('this')
 const error = shallowRef('')
+const intervalError = shallowRef('')
 const savedSelection = computed(() => recurrenceMode.value === 'follow_task' ? 'follow_task' : active.value ? 'repeat' : 'this')
 function resetConfig() {
   selection.value = savedSelection.value
   resetCadence()
   error.value = ''
+  intervalError.value = ''
 }
 watch([model, recurrenceMode], resetConfig, { immediate: true })
+watch(() => config.interval, () => { intervalError.value = ''; error.value = '' })
 usePendingEditorDraft(() => selection.value !== savedSelection.value || (selection.value === 'repeat' && changed.value), resetConfig)
 
 function choose(value: string | number) {
   if (value !== 'this' && value !== 'repeat' && value !== 'follow_task') return
   selection.value = value
   error.value = ''
+  intervalError.value = ''
   if (selection.value === 'repeat') return
   recurrenceMode.value = selection.value === 'follow_task' ? 'follow_task' : 'independent'
   // 从结构化规则退回原说明表示主动停止，存储层据此记录系列的停止位置。
   if (rule.value) model.value = legacyText.value
 }
 function apply() {
-  if (!cadence.value) { error.value = t('重复间隔须为大于 0 的整数'); return }
+  error.value = ''
+  intervalError.value = ''
+  if (!cadence.value) {
+    const message = t('重复间隔须为大于 0 的整数')
+    intervalError.value = message
+    error.value = message
+    return
+  }
   if (!remindAt || !Number.isFinite(new Date(remindAt).getTime())) { error.value = t('请先填写检查项提醒时间，作为独立重复的起点'); return }
   recurrenceMode.value = 'independent'
   model.value = encodeRecurrenceRule({ ...cadence.value,
@@ -58,12 +69,12 @@ function stop() { choose('this') }
         <option value="calendar">{{ t('固定日历') }}</option><option value="completion">{{ t('按实际完成日') }}</option>
       </NothingInput>
       <div class="tw:grid tw:grid-cols-[1fr_1fr] tw:gap-xs">
-        <NothingInput v-model="config.interval" :label="t('每隔')" type="number" min="1" step="1" show-label variant="compact" :disabled="disabled" />
+        <NothingInput v-model="config.interval" :label="t('每隔')" type="number" min="1" step="1" show-label variant="compact" :disabled="disabled" :error="intervalError" />
         <NothingInput v-model="config.unit" :label="t('时间单位')" kind="select" show-label variant="compact" :disabled="disabled">
           <option value="day">{{ t('天') }}</option><option value="week">{{ t('周') }}</option><option value="month">{{ t('月') }}</option><option value="year">{{ t('年') }}</option>
         </NothingInput>
       </div>
-      <p v-if="error" class="tw:m-0 tw:text-accent-text tw:text-label" role="alert">{{ feedbackText(error) }}</p>
+      <p v-if="error" :class="intervalError ? 'sr-only' : 'tw:m-0 tw:text-accent-text tw:text-label'" role="alert">{{ feedbackText(error) }}</p>
       <div class="tw:flex tw:flex-wrap tw:gap-xs">
         <button class="button button-quiet touch-target tw:min-h-[44px] tw:border tw:border-solid tw:border-control-border tw:rounded-[999px] tw:py-[10px] tw:px-[18px] tw:text-text tw:bg-transparent tw:font-data tw:text-label tw:[&:hover]:border-text tw:disabled:opacity-50" type="button" :disabled="disabled" @click="apply">{{ active ? t('应用独立重复设置') : t('启用独立重复') }}</button>
         <button v-if="active" class="touch-target tw:min-h-[44px] tw:bg-transparent tw:border-0 tw:text-muted tw:font-data tw:text-label tw:disabled:opacity-50" type="button" :disabled="disabled" @click="stop">{{ t('停止自动重复') }}</button>

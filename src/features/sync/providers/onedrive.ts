@@ -5,10 +5,11 @@ import { fileName, validName, type RemoteFiles } from './files'
 import { checkOneDriveStatus } from './graphErrors'
 
 export async function graphFiles(token: (force?: boolean) => Promise<string>): Promise<RemoteFiles & { folderIdentity: string | null }> {
-  async function call(method: string, path: string, body?: string) {
+  async function call(method: string, path: string, body?: string, ifMatch?: string) {
     if (!path.startsWith(graphBase + '/')) throw new Error(t('OneDrive 分页地址无效。'))
     const headers: Record<string,string> = { Authorization: 'Bearer ' + await token() }
-    if (body !== undefined) headers['Content-Type'] = 'text/plain'
+    if (body !== undefined) headers['Content-Type'] = method === 'PATCH' ? 'application/json' : 'text/plain'
+    if (ifMatch) headers['If-Match'] = ifMatch
     let reply = await request('graph', method, path, headers, body)
     if (reply.status === 401) {
       headers.Authorization = 'Bearer ' + await token(true)
@@ -69,6 +70,24 @@ export async function graphFiles(token: (force?: boolean) => Promise<string>): P
     },
     async write(name, content) {
       checkOneDriveStatus('write', await call('PUT', file(name) + ':/content', content), [200, 201])
+    },
+    async publishOnce(source, destination) {
+      const sourceUrl = file(source)
+      const name = fileName(destination)
+      const metadata = await call('GET', sourceUrl + '?select=id,name,eTag,parentReference')
+      checkOneDriveStatus('readMetadata', metadata, [200])
+      const token = readObject(metadata.body)
+      const parent = token.parentReference as { id?: unknown } | undefined
+      if (token.name !== source || parent?.id !== item.id || typeof token.id !== 'string' ||
+          !token.id || token.id === '.' || token.id === '..' || /[/\\?#]/.test(token.id) ||
+          typeof token.eTag !== 'string' || !/^"[\x21\x23-\x7e\x80-\xff]*"$/.test(token.eTag)) {
+        throw new Error(t('同步检查点缺失或校验失败，本机改动已保留。'))
+      }
+      const target = graphBase + '/me/drive/items/' + encodeURIComponent(token.id) + '?@microsoft.graph.conflictBehavior=fail'
+      const reply = await call('PATCH', target, JSON.stringify({ name }), token.eTag)
+      checkOneDriveStatus('write', reply, [200])
+      const renamed = readObject(reply.body)
+      if (renamed.id !== token.id || renamed.name !== name) throw new Error(t('同步检查点缺失或校验失败，本机改动已保留。'))
     },
     async remove(name) { checkOneDriveStatus('remove', await call('DELETE', file(name)), [204, 404]) },
   }

@@ -20,6 +20,10 @@ const weekLabels = computed(() => weekdayNames())
 const count = shallowRef<number | string>('')
 const until = shallowRef('')
 const error = shallowRef('')
+const intervalError = shallowRef('')
+const countError = shallowRef('')
+const untilError = shallowRef('')
+const hasFieldError = computed(() => Boolean(intervalError.value || countError.value || untilError.value))
 
 const savedChoice = computed(() => {
   const saved = rule.value
@@ -40,15 +44,24 @@ const options = computed(() => [
 const weekly = computed(() => config.mode === 'calendar' && config.unit === 'week')
 const showWeekdays = computed(() => (editing.value ?? savedChoice.value) === 'week' || (editing.value === 'custom' && weekly.value))
 const limits = computed(() => [until.value && t('至 {0}', until.value), count.value && t('共 {0} 次', count.value)].filter(Boolean).join(' · '))
+function clearErrors() {
+  error.value = ''
+  intervalError.value = ''
+  countError.value = ''
+  untilError.value = ''
+}
 function reset() {
   editing.value = null
   resetCadence()
   weekdays.value = [...(rule.value?.weekdays ?? [])]
   count.value = rule.value?.count ?? ''
   until.value = rule.value?.until ?? ''
-  error.value = ''
+  clearErrors()
 }
 watch(model, reset, { immediate: true })
+watch(() => config.interval, () => { intervalError.value = ''; error.value = '' })
+watch(until, () => { untilError.value = ''; error.value = '' })
+watch(count, () => { countError.value = ''; error.value = '' })
 
 const pending = computed(() => {
   if (!editing.value) return false
@@ -75,7 +88,7 @@ function choose(value: string | number) {
     if (preset === 'week') weekdays.value = [...(rule.value?.weekdays ?? [])]
     else weekdays.value = preset === 'workdays' ? [...workdays] : []
   }
-  error.value = ''
+  clearErrors()
 }
 
 function finish() {
@@ -84,17 +97,26 @@ function finish() {
 }
 
 function apply() {
+  clearErrors()
   if (editing.value === 'off') {
     model.value = legacyText.value
   } else if (pending.value) {
-    if (!cadence.value) { error.value = '重复间隔须为大于 0 的整数'; return }
+    if (!cadence.value) {
+      error.value = '重复间隔须为大于 0 的整数'
+      intervalError.value = t(error.value)
+      return
+    }
     if (!dueAt && !remindAt) { error.value = '请先填写本期的截止时间或提醒时间，作为重复起点'; return }
     const maxCount = Number(count.value)
     if (count.value !== '' && (!Number.isSafeInteger(maxCount) || maxCount < 1)) {
-      error.value = '总次数须为大于 0 的整数，包含首期'; return
+      error.value = '总次数须为大于 0 的整数，包含首期'
+      countError.value = t(error.value)
+      return
     }
     if (until.value && until.value < (dueAt || remindAt).slice(0, 10)) {
-      error.value = '结束日期不能早于本期日期'; return
+      error.value = '结束日期不能早于本期日期'
+      untilError.value = t(error.value)
+      return
     }
     model.value = encodeRecurrenceRule({ ...cadence.value,
       ...(weekly.value && weekdays.value.length ? { weekdays: weekdays.value } : {}),
@@ -115,7 +137,7 @@ function apply() {
         <option value="calendar">{{ t('固定日历') }}</option><option value="completion">{{ t('按实际完成日') }}</option>
       </NothingInput>
       <div class="tw:grid tw:grid-cols-2 tw:gap-xs">
-        <NothingInput v-model="config.interval" :label="t('每隔')" type="number" min="1" step="1" variant="compact" show-label />
+        <NothingInput v-model="config.interval" :label="t('每隔')" type="number" min="1" step="1" variant="compact" show-label :error="intervalError" />
         <NothingInput v-model="config.unit" :label="t('时间单位')" kind="select" variant="compact" show-label>
           <option value="day">{{ t('天') }}</option><option value="week">{{ t('周') }}</option><option value="month">{{ t('月') }}</option><option value="year">{{ t('年') }}</option>
         </NothingInput>
@@ -132,15 +154,15 @@ function apply() {
     </fieldset>
     <template v-if="editing === 'custom'">
       <div class="tw:grid tw:grid-cols-2 tw:gap-xs tw:le-500:grid-cols-1">
-        <NothingInput v-model="until" type="date" :label="t('结束日期（含当天）')" :placeholder="t('不限日期')" variant="compact" show-label />
-        <NothingInput v-model="count" type="number" min="1" step="1" :label="t('整个系列的总次数（含首期）')" :placeholder="t('不限次数')" variant="compact" show-label />
+        <NothingInput v-model="until" type="date" :label="t('结束日期（含当天）')" :placeholder="t('不限日期')" variant="compact" show-label :error="untilError" />
+        <NothingInput v-model="count" type="number" min="1" step="1" :label="t('整个系列的总次数（含首期）')" :placeholder="t('不限次数')" variant="compact" show-label :error="countError" />
       </div>
     </template>
     <small v-else-if="editing && editing !== 'off' && limits" class="tw:text-label tw:text-muted">{{ limits }}</small>
-    <p v-if="error" class="tw:m-0 tw:text-accent-text tw:text-label" role="alert">{{ t(error) }}</p>
+    <p v-if="error" :class="hasFieldError ? 'sr-only' : 'tw:m-0 tw:text-accent-text tw:text-label'" role="alert">{{ t(error) }}</p>
     <div v-if="editing" class="tw:flex tw:flex-wrap tw:gap-xs">
       <button class="button button-quiet touch-target" type="button" @click="apply">{{ editing === 'off' ? t('停止自动重复') : rule ? t('应用重复设置') : t('启用自动重复') }}</button>
-      <button class="action-button touch-target" type="button" @click="finish">{{ t('取消') }}</button>
+      <button class="button button-quiet touch-target" type="button" @click="finish">{{ t('取消') }}</button>
     </div>
   </section>
 </template>

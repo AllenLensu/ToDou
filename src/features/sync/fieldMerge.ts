@@ -29,7 +29,7 @@ export type FieldState = Map<string, FieldChange[]>
 export const fieldKey = ({ collection, id, field }: Address) => JSON.stringify([collection, id, field])
 
 const rowFields = {
-  tasks: ['title', 'notes', 'url', 'priority', 'status', 'dueAt', 'remindAt', 'categoryId', 'parentTaskId',
+  tasks: ['title', 'notes', 'url', 'priority', 'status', 'planDay', 'dueAt', 'remindAt', 'categoryId', 'parentTaskId',
     'recurrenceRule', 'recurrenceSeriesId', 'occurrenceAt', 'completionStrategy', 'reminderSettings', 'createdAt', 'deletedAt'],
   checklistItems: ['taskId', 'title', 'notes', 'completed', 'remindAt', 'recurrenceRule', 'recurrenceMode', 'createdAt', 'deletedAt'],
   relations: ['kind', 'createdAt', 'deletedAt'],
@@ -90,10 +90,11 @@ export function projectLegacyFieldValue(collection: unknown, field: string, valu
   const entry = projectDateProperties(value, ['createdAt'])
   if (!isRow(entry.snapshot)) return entry
   const snapshot = projectDateProperties(entry.snapshot, dateFields)
+  if (!Object.hasOwn(snapshot, 'planDay')) return { ...entry, snapshot: { ...snapshot, planDay: null } }
   return snapshot === entry.snapshot ? entry : { ...entry, snapshot }
 }
 
-// Hash/retry the original spelling on the wire while projecting the old client's date at application.
+// Retry frozen packets with their original history keys and date spelling; project legacy values when applying.
 export const validateWireFieldChange = (raw: unknown) => readFieldChange(raw, true)
 export const validateFieldChange = (raw: unknown) => readFieldChange(raw, false)
 

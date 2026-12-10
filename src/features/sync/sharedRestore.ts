@@ -1,5 +1,7 @@
 import { sha256Hex } from '../../shared/data/contentDigest'
 import { t } from '../../shared/i18n'
+import { restoreFence } from './checkpointFiles'
+import { ensureSchema9Fences, schema9RestoreFence } from './schema9Fence'
 import { parseLocalDataExport } from '../recovery/localDataTransfer'
 import type { LocalDataExport } from '../recovery/localDataExport'
 import { listedFiles, type RemoteFiles } from './providers/files'
@@ -24,6 +26,7 @@ export function restoreMetaKey(binding: RestoreBinding) {
 export function restoreHeads(names: string[]) {
   const heads: string[] = []
   for (const name of names) {
+    if (name === restoreFence || name === schema9RestoreFence) continue
     if (!name.startsWith('todou-restore-')) continue
     if (!name.startsWith(markerPrefix) || !name.endsWith('.json')) throw new Error(t('当前版本无法读取此共享恢复标记。'))
     const id = name.slice(markerPrefix.length, -5)
@@ -63,6 +66,11 @@ export async function publishSharedRestore(files: RemoteFiles, candidate: Restor
   }
   const alreadyPublished = await current()
   const blob = blobName(id)
+  if (JSON.parse(content).schemaVersion === 9) {
+    const names = await files.list()
+    const slots = Number(!names.includes(blob)) + Number(!alreadyPublished)
+    await ensureSchema9Fences(files, slots)
+  }
   // 上次发布可能已落盘，只是确认响应丢失。重试时仍检查远端快照。
   if (!alreadyPublished || await files.read(blob) !== content) {
     await files.write(blob, content)

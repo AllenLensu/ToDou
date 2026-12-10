@@ -9,32 +9,43 @@ export const DATABASE_WINDOW_LOCK = 'todou.local-database.session'
 // Only this empty IndexedDB database is used for the lease. Its open connection
 // keeps the browser from deleting it until the owning page closes or releases it.
 function acquireIndexedDbLease(): Promise<WindowLease | null> {
-  return new Promise((resolve, reject) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return new Promise<WindowLease | null>((resolve, reject) => {
     const probe = new Worker(new URL('./windowLeaseProbe.ts', import.meta.url))
+    // A request behind another blocked delete/open may receive no blocked event of its own.
+    let expired = false
+    timer = setTimeout(() => {
+      expired = true
+      probe.terminate()
+      resolve(null)
+    }, 1200)
     probe.onerror = event => {
       probe.terminate()
       reject(new Error(event.message || t('无法访问浏览器存储。请允许此站点保存本地数据，然后重试。')))
     }
     probe.onmessage = ({ data }) => {
-      // Terminating a blocked probe also discards its queued delete request.
       probe.terminate()
+      if (expired) return
       if (data === 'busy') return resolve(null)
       if (data !== 'available') return reject(new Error(t('无法访问浏览器存储。请允许此站点保存本地数据，然后重试。')))
       let open: IDBOpenDBRequest
       try { open = indexedDB.open(DATABASE_WINDOW_LOCK) } catch (error) { reject(error); return }
       let created = false
-      open.onupgradeneeded = () => { created = true }
+      open.onupgradeneeded = () => {
+        if (expired) open.transaction?.abort()
+        else created = true
+      }
       open.onerror = () => reject(open.error)
       open.onsuccess = () => {
         const db = open.result
         // Two probes can both finish before either page opens the database.
         // IndexedDB serializes creation, so only its creator may mount SQLite.
-        if (!created) { db.close(); resolve(null); return }
+        if (expired || !created) { db.close(); resolve(null); return }
         resolve({ release: () => db.close() })
       }
     }
     probe.postMessage(DATABASE_WINDOW_LOCK)
-  })
+  }).finally(() => clearTimeout(timer))
 }
 
 export const acquireWindowLease = (

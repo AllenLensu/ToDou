@@ -15,6 +15,7 @@ export type ChecklistEditDraft = ChecklistDraft & {
   rescheduleScope: RecurrenceScope | ''
   titleError: string
   reminderError: string
+  rescheduleScopeError: string
   original: Omit<ChecklistDraft, 'remindAt'> & { remindAt: string | null }
 }
 

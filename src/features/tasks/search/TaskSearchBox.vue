@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../../../shared/i18n'
-import { shallowRef } from 'vue'
+import { nextTick, shallowRef } from 'vue'
 import { singleKeyShortcutsEnabled } from '../../settings/shortcuts/keyboardShortcutsPreference'
 import AppIcon from '../../../shared/ui/AppIcon.vue'
 import NothingInput from '../../../shared/ui/NothingInput.vue'
@@ -17,6 +17,11 @@ function openFirstResult(event: KeyboardEvent) {
   if (!['Enter', 'ArrowDown'].includes(event.key)) return
   event.preventDefault()
   emit('open-first', event.key === 'Enter' ? 'detail' : 'list')
+}
+async function clearSearch() {
+  query.value = ''
+  await nextTick()
+  globalThis.document?.getElementById('todou-task-search')?.focus?.()
 }
 </script>
 
@@ -39,7 +44,7 @@ function openFirstResult(event: KeyboardEvent) {
         @compositionstart="composing = true"
         @compositionend="composing = false"
       />
-      <button v-if="query" class="search-clear button button-quiet button-pointer-feedback touch-target tw:shrink-0" type="button" :aria-label="t('清除搜索')" @click="query = ''">
+      <button v-if="query" class="search-clear button button-quiet button-pointer-feedback touch-target tw:shrink-0" type="button" :aria-label="t('清除搜索')" @click="clearSearch">
         <span class="search-clear-label">{{ t('清除搜索') }}</span><span class="search-clear-icon" aria-hidden="true">×</span>
       </button>
     </div>

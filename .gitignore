@@ -65,6 +65,7 @@ lerna-debug.log*
 !/docs/releases/v1.7.6.1.md
 !/docs/releases/v1.7.7.md
 !/docs/releases/v1.7.7.1.md
+!/docs/releases/v1.7.7.2.md
 
 # Build and tool caches
 .cache/

@@ -70,7 +70,7 @@ export default {
   "允许精确闹钟": "Allow exact alarms",
   "重新读取状态": "Check again",
   "系统通知与提醒渠道分别控制。请打开通知设置，检查「任务提醒」和「闹钟式任务提醒」。": "System notification permission and channels have separate controls. Open notification settings and check both Task reminders and Task alarms.",
-  "已保存到手机的提醒可在断网和关闭窗口后触发。锁屏通知可完成或推迟 15 分钟；联网后通过已启用的网盘同步传回电脑。锁屏内容是否显示还取决于系统隐私设置，限制后台运行或强行停止应用会影响提醒。": "Reminders saved on this phone work offline and after the app window closes. Complete or snooze for 15 minutes from the lock screen. When online, cloud sync sends your changes to your computer if enabled. System privacy settings control lock screen visibility. Background restrictions or force-stopping ToDou can prevent reminders.",
+  "已保存到手机的提醒可在断网和关闭窗口后触发。锁屏通知可完成或推迟 10 分钟；联网后通过已启用的网盘同步传回电脑。锁屏内容是否显示还取决于系统隐私设置，限制后台运行或强行停止应用会影响提醒。": "Reminders saved on this phone work offline and after the app window closes. Complete or snooze for 10 minutes from the lock screen. When online, cloud sync sends your changes to your computer if enabled. System privacy settings control lock screen visibility. Background restrictions or force-stopping ToDou can prevent reminders.",
   "允许通知后仍需允许对应提醒渠道和精确闹钟；锁屏显示由手机系统设置控制。": "Allow the reminder channels and exact alarms as well as notifications. Your phone’s settings control lock screen visibility.",
   "最近提醒错误：{0}": "Last reminder error: {0}",
   "暂时无法读取手机提醒权限，请重试。": "Could not check reminder permissions on this phone. Try again.",

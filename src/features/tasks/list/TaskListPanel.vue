@@ -24,6 +24,7 @@ import AgendaCopyButton from '../agenda/AgendaCopyButton.vue'
 import AgendaWeek from '../agenda/AgendaWeek.vue'
 import { computed, inject, nextTick, onMounted, onScopeDispose, shallowRef, useTemplateRef } from 'vue'
 import { useMeasuredWindow } from '../../../shared/ui/useMeasuredWindow'
+import { useDirectionalViewMotion } from '../../../shared/ui/useDirectionalViewMotion'
 import { useTaskLayoutMotion } from './useTaskLayoutMotion'
 import { useTaskRowMotion } from './useTaskRowMotion'
 import { reminderRuntimeKey } from '../../reminders/useReminderDisplay'
@@ -38,6 +39,7 @@ const props = defineProps<{
   selectedId: string | null
   showTrash: boolean
   isLoading: boolean
+  coveredByDetail?: boolean
   now: Date
   searchActive: boolean
   filters: TaskFilterPresets
@@ -80,12 +82,24 @@ const checklistHost = useTemplateRef<HTMLElement>('checklistHost')
 const taskLayout = useTemplateRef<HTMLElement>('taskLayout')
 const capturePanel = useTemplateRef<HTMLElement>('capturePanel')
 const resultsPanel = useTemplateRef<HTMLElement>('resultsPanel')
+const scopeResults = useTemplateRef<HTMLElement>('scopeResults')
 const viewport = globalThis.window?.matchMedia?.('(max-width: 820px)')
 const narrow = shallowRef(viewport?.matches ?? false)
 function updateToolbarLayout() { narrow.value = viewport?.matches ?? false }
 onMounted(() => viewport?.addEventListener('change', updateToolbarLayout))
 onScopeDispose(() => viewport?.removeEventListener('change', updateToolbarLayout))
-useTaskLayoutMotion(taskLayout, capturePanel, resultsPanel)
+const animateCaptureChange = useTaskLayoutMotion(taskLayout, capturePanel, resultsPanel)
+useDirectionalViewMotion({
+  resolveTarget: () => scopeResults.value,
+  active: () => props.listFilter,
+  order: taskListFilters.map(item => item.value),
+  enabled: () => !props.showTrash && !props.isLoading,
+  offsetPx: 12,
+  desktopDurationMs: 180,
+  narrowDurationMs: 240,
+  keyboardDurationMs: 120,
+  startOpacity: 0.78,
+})
 const checklistEditDrafts = useChecklistEditDrafts()
 
 // 三种列表布局都按这行检查项的实际归属操作，与当前选中的任务无关；操作通过工作区检查项上下文派发。
@@ -119,7 +133,7 @@ const agenda = computed(() => {
   const filter = props.listFilter
   if (!agendaScope.value || (filter !== 'today' && filter !== 'upcoming')) return []
   return buildAgenda(props.entries, props.visibleChecklistItems, filter, props.now, runtime?.value ?? {}, isTimeline.value)
-    .map(row => ({ ...row, group: row.overdue ? t('已逾期') : dayFormatter.value.format(row.time) }))
+    .map(row => ({ ...row, group: row.previousPlan ? t('此前计划') : row.overdue ? t('已逾期') : dayFormatter.value.format(row.time) }))
 })
 const agendaDays = computed(() => countAgendaDays(agenda.value, props.now))
 const { rows: agendaRows, padding: agendaPadding, observeRow: measureAgenda, reveal: revealAgenda } = useMeasuredWindow({
@@ -160,10 +174,10 @@ const emptyHeading = computed(() => {
 </script>
 
 <template>
-  <section :id="WORKSPACE_LIST_ID" class="task-column tw:[.workspace:not(.workspace-list-only)_&]:le-820:hidden" :class="{ 'with-capture': !showTrash }" :aria-label="showTrash ? t('回收站') : t('任务')" tabindex="-1">
+  <section :id="WORKSPACE_LIST_ID" class="task-column" :class="{ 'with-capture': !showTrash }" :inert="narrow && coveredByDetail ? true : undefined" :aria-hidden="narrow && coveredByDetail ? 'true' : undefined" :aria-label="showTrash ? t('回收站') : t('任务')" tabindex="-1">
     <div ref="taskLayout" class="task-layout">
       <section v-if="!showTrash" ref="capturePanel" class="capture-panel" aria-labelledby="capture-heading">
-        <QuickAddTask :now="now" workspace>
+        <QuickAddTask :now="now" workspace @layout-change="animateCaptureChange">
           <template #heading-action>
             <button :id="NEW_TASK_ID" class="detail-create" type="button" @click="emit('new-task')">
               <AppIcon name="new" />{{ t('详细新建') }}
@@ -178,26 +192,30 @@ const emptyHeading = computed(() => {
           <div class="workspace-section-head results-section-head">
             <h2>{{ t('任务列表') }}</h2>
           </div>
-          <TaskFilterPanel :filters="filters" :tags="tags" :search-active="searchActive">
+          <TaskFilterPanel :filters="filters" :tags="tags" :search-active="searchActive" :narrow="narrow">
             <template #scopes>
               <SegmentedControl :model-value="listFilter" class="list-filter" :options="taskListFilters" :label="searchActive ? t('搜索范围') : t('任务视图')" size="compact" spring @update:model-value="emit('select-filter', $event)" />
             </template>
             <TaskSearchBox v-model="searchQuery" :narrow="narrow" :active="searchActive" :result-count="entries.length + visibleChecklistItems.length" :scope-label="scopeLabel" @open-first="openFirstResult" />
           </TaskFilterPanel>
         </template>
+        <div v-else class="workspace-section-head results-section-head">
+          <h2>{{ t('回收站列表') }}</h2>
+        </div>
 
+        <div ref="scopeResults" class="scope-results">
         <AgendaCopyButton v-if="agendaScope && !isLoading" :key="listFilter" :rows="agenda" />
         <AgendaWeek v-if="isTimeline && listFilter === 'upcoming' && !isLoading" :days="agendaDays" @jump="focusAgendaDay" />
         <p v-if="isLoading" class="empty-state tw:mx-auto tw:max-w-[34rem] tw:text-center tw:[overflow-wrap:anywhere] tw:text-muted tw:leading-[1.7] tw:text-body tw:py-2xl tw:px-0" role="status" aria-live="polite"><span class="empty-state-label tw:block tw:text-text tw:font-data tw:text-label tw:font-bold tw:leading-[normal] tw:tracking-[.08em]">{{ t('[OPENING LOCAL DATABASE]') }}</span></p>
         <template v-else>
-          <div v-if="isTimeline" ref="timelineHost" class="task-motion-list" :style="agendaPadding" :role="hasResults ? 'list' : undefined" :aria-label="hasResults ? t('按时间排列的任务与检查项') : undefined">
+          <div v-if="isTimeline" ref="timelineHost" class="task-motion-list" :style="agendaPadding" :role="hasResults ? 'region' : undefined" :aria-label="hasResults ? t('按时间排列的任务与检查项') : undefined">
             <TransitionGroup appear :css="false" :move-class="moveClass()" @enter="enter" @leave="leave">
-              <div v-for="{ item: row, index } in agendaRows" :key="row.key" :ref="element => measureAgenda(row.key, element)" class="agenda-row" :data-motion-task-id="'task' in row ? row.task.id : undefined" :data-agenda-index="index" role="presentation">
+              <div v-for="{ item: row, index } in agendaRows" :key="row.key" :ref="element => measureAgenda(row.key, element)" class="agenda-row" :data-motion-task-id="'task' in row ? row.task.id : undefined" :data-agenda-index="index">
                 <h3 v-if="row.group !== agenda[index - 1]?.group" class="agenda-day">{{ row.group }}</h3>
                 <TaskRow v-if="'task' in row" :data-task-id="row.task.id" :task="row.task" :selected-id="selectedId"
-                  :show-trash="false" :now="now" role="listitem"
+                  :show-trash="false" :now="now"
                   @select="emit('select-task', $event)" @set-status="(task, status) => emit('set-status', task, status)" @remove="emit('remove-task', $event)" />
-                <ChecklistItemRow v-else v-bind="checklistRowBindings(row.check)" role="listitem" />
+                <ChecklistItemRow v-else v-bind="checklistRowBindings(row.check)" />
               </div>
             </TransitionGroup>
           </div>
@@ -234,6 +252,7 @@ const emptyHeading = computed(() => {
           </template>
           </div>
         </div>
+        </div>
       </div>
     </div>
   </section>
@@ -241,15 +260,19 @@ const emptyHeading = computed(() => {
 
 <style scoped>
 .task-column { min-width: 0; padding-top: var(--space-sm); }
-.task-layout { display: grid; align-items: start; gap: var(--space-md); }
+.task-layout { display: grid; align-items: start; gap: var(--space-md); isolation: isolate; }
 .capture-panel, .results-panel { min-width: 0; }
+/* 列表从旧位置移开时，已出现的录入控件仍在列表上方接收触摸。 */
+.capture-panel { z-index: 1; background: var(--bg); }
 .results-panel { container: task-results / inline-size; }
-.results-panel:has(> .empty-state) { display: flex; flex-direction: column; }
-.results-panel:has(> .empty-state) > * { flex: none; }
-.results-panel > .empty-state { margin-block: auto; }
+.scope-results { min-width: 0; }
+.results-panel:has(> .scope-results > .empty-state) { display: flex; flex-direction: column; }
+.results-panel:has(> .scope-results > .empty-state) > * { flex: none; }
+.results-panel:has(> .scope-results > .empty-state) > .scope-results { flex: 1 1 auto; display: flex; flex-direction: column; }
+.scope-results > .empty-state { margin-block: auto; }
 .task-column:not(.with-capture):has(.empty-state),
 .task-column:not(.with-capture):has(.empty-state) > .task-layout { height: 100%; }
-.task-layout > .results-panel:has(> .empty-state) { align-self: stretch; }
+.task-layout > .results-panel:has(> .scope-results > .empty-state) { align-self: stretch; }
 .task-column.with-capture { height: 100%; min-height: 0; }
 .with-capture > .task-layout {
   height: 100%;
@@ -260,6 +283,7 @@ const emptyHeading = computed(() => {
 .with-capture :is(.capture-panel, .results-panel) {
   align-self: stretch;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -295,7 +319,7 @@ const emptyHeading = computed(() => {
     gap: clamp(2rem, 5vw, 5rem);
   }
 }
-.agenda-day { margin: 22px 0 6px; font-size: var(--type-label); color: var(--muted); }
+.agenda-day { margin: 22px 0 6px; font: 400 var(--type-label) / 1.4 var(--font-data); letter-spacing: .06em; color: var(--muted); }
 .agenda-row { display: flow-root; }
 .virtual-list { overflow-anchor: none; }
 .checklist-rows { overflow-anchor: none; }

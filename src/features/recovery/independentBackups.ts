@@ -9,6 +9,30 @@ export type BackupLocation = 'local' | 'webdav'
 export type BackupDestination = BackupLocation | 'both'
 export type BackupKind = 'manual' | 'auto' | 'recovery'
 export type BackupFile = { name: string; content: string }
+type BackupRead = { unchanged: true } | { content: string | null; version?: string }
+export interface BackupFiles extends RemoteFiles {
+  verificationScope?: string
+  readVersion?(name: string, previous?: string): Promise<BackupRead>
+  removeVersion?(name: string, version: string): Promise<void>
+}
+
+// Changing the restore validator requires a new cache version. Keys include the
+// destination account and folder. A lost or malformed cache only costs a reread.
+async function verificationCache(files: BackupFiles, location: BackupLocation) {
+  const scope = files.verificationScope ? await sha256Hex(files.verificationScope) : location
+  const key = 'todou.backup-verification.v2.' + scope
+  const proofs = new Map<string, string | null>()
+  try {
+    const rows: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    if (Array.isArray(rows)) for (const entry of rows.slice(-32)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && backupInfo(entry[0]) &&
+        (entry[1] === null || typeof entry[1] === 'string')) proofs.set(entry[0], entry[1])
+    }
+  } catch { /* Storage is optional. */ }
+  return { proofs, save() {
+    try { localStorage.setItem(key, JSON.stringify([...proofs].slice(-32))) } catch { /* Try again on the next rotation. */ }
+  } }
+}
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const pattern = new RegExp('^todou-backup-(auto|manual|recovery)-(\\d{13})-(' + uuid + ')-(' + uuid + ')-([a-f0-9]{64})\\.todou\\.json$')
@@ -39,19 +63,27 @@ export async function readBackup(files: RemoteFiles, name: string) {
   const info = backupInfo(name)
   if (!info) throw new Error(t('请选择备份列表中的文件。'))
   const content = await files.read(name)
+  return checkContent(content, info.digest)
+}
+
+async function checkContent(content: string | null, digest: string) {
   if (!content) throw new Error(t('找不到选中的备份，请刷新列表。'))
-  if (await sha256Hex(content) !== info.digest) throw new Error(t('备份内容校验失败，请选择另一份备份。'))
+  if (await sha256Hex(content) !== digest) throw new Error(t('备份内容校验失败，请选择另一份备份。'))
   return content
 }
 
-export async function saveBackup(files: RemoteFiles, location: BackupLocation, backup: BackupFile) {
+export async function saveBackup(files: BackupFiles, location: BackupLocation, backup: BackupFile) {
   const info = backupInfo(backup.name)
   if (!info) throw new Error(t('无法识别备份文件。'))
   parseLocalDataExport(backup.content)
   await files.write(backup.name, backup.content)
-  await readBackup(files, backup.name)
+  const fresh = files.readVersion ? await files.readVersion(backup.name) : { content: await files.read(backup.name) }
+  if ('unchanged' in fresh || await checkContent(fresh.content, info.digest) !== backup.content)
+    throw new Error(t('备份内容校验失败，请选择另一份备份。'))
   if (info.kind !== 'auto') return 'complete'
   // 新副本已验证；后续列表、读取和清理失败都不能让调度器重做这一次备份。
+  const cache = await verificationCache(files, location)
+  cache.proofs.set(info.name, fresh.version ?? null)
   try {
     const previous = (await listBackups(files)).filter(row =>
       row.kind === 'auto' && row.device === info.device && row.name !== backup.name)
@@ -59,23 +91,42 @@ export async function saveBackup(files: RemoteFiles, location: BackupLocation, b
     if (previous.length <= remainingToKeep) return 'complete'
     let skipped = false
     for (const row of previous) {
+      let version = cache.proofs.get(row.name)
       try {
-        parseLocalDataExport(await readBackup(files, row.name))
+        // Only the same resource and strong representation validator may skip a
+        // download. Otherwise hash the actual bytes before reusing a previous parse.
+        const result = files.readVersion
+          ? await files.readVersion(row.name, files.verificationScope && version ? version : undefined)
+          : { content: await files.read(row.name) }
+        if ('unchanged' in result) {
+          if (!version || !files.verificationScope) throw new Error()
+        } else {
+          const content = await checkContent(result.content, row.digest)
+          if (!cache.proofs.has(row.name)) parseLocalDataExport(content)
+          version = result.version ?? null
+          cache.proofs.set(row.name, version)
+        }
       } catch {
         // 不能读取或恢复的副本既不占保留名额，也不能作为删除候选。
         skipped = true
         continue
       }
       if (remainingToKeep > 0) remainingToKeep--
-      else await files.remove(row.name)
+      else {
+        if (version && files.removeVersion) await files.removeVersion(row.name, version)
+        else await files.remove(row.name)
+        cache.proofs.delete(row.name)
+      }
     }
     return skipped ? 'cleanup-incomplete' : 'complete'
   } catch {
     return 'cleanup-incomplete'
+  } finally {
+    cache.save()
   }
 }
 
-// 备份库与待办 SQLite、恢复前副本分别存储；整库恢复不会改写已有备份。
+// 备份库与待办 SQLite、恢复前副本分别存储；整库恢复不会改写已有备份，双目标备份按目标独立落盘而非跨端原子事务。
 export function openLocalBackupDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('todou-independent-backups', 1)

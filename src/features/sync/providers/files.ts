@@ -2,17 +2,24 @@ import { newId } from '../../../shared/database/transform'
 import { t } from '../../../shared/i18n'
 // 限定同步目录内的文本文件接口；具体网盘负责鉴权、目录约束和 HTTP 状态处理。
 export interface RemoteFiles {
+  remainingSlots?(): number
+  freshList?(): Promise<string[]>
+  rootFiles?: RemoteFiles
   list(): Promise<string[]>
   read(name: string): Promise<string | null>
   write(name: string, content: string): Promise<void>
+  /** Consume the source by atomically renaming it to an absent destination in the same directory. */
+  publishOnce?(source: string, destination: string): Promise<void>
   remove(name: string): Promise<void>
 }
 
 export function guardedFiles(files: RemoteFiles, check: () => void): RemoteFiles {
   return {
+    remainingSlots: files.remainingSlots,
     list() { check(); return files.list() },
     read(name) { check(); return files.read(name) },
     write(name, data) { check(); return files.write(name, data) },
+    publishOnce: files.publishOnce && ((source, destination) => { check(); return files.publishOnce!(source, destination) }),
     remove(name) { check(); return files.remove(name) },
   }
 }
@@ -20,9 +27,16 @@ export function guardedFiles(files: RemoteFiles, check: () => void): RemoteFiles
 /** 一次目录清单用于整轮交换；恢复代次和扩展协议按前缀隔离文件。 */
 export function listedFiles(files: RemoteFiles, names: string[], prefix = ''): RemoteFiles {
   return {
+    remainingSlots: files.remainingSlots,
+    rootFiles: files.rootFiles ?? files,
+    freshList: async () => {
+      const latest = await (files.freshList?.() ?? files.list())
+      return prefix ? latest.filter(name => name.startsWith(prefix)).map(name => name.slice(prefix.length)) : latest
+    },
     list: async () => prefix ? names.filter(name => name.startsWith(prefix)).map(name => name.slice(prefix.length)) : names,
     read: name => files.read(prefix + name),
     write: (name, data) => files.write(prefix + name, data),
+    publishOnce: files.publishOnce && ((source, destination) => files.publishOnce!(prefix + source, prefix + destination)),
     remove: name => files.remove(prefix + name),
   }
 }

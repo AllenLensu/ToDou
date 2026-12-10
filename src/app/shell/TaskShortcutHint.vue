@@ -6,7 +6,7 @@ defineProps<{ showTrash: boolean }>()
 </script>
 
 <template>
-  <aside class="shortcut-hint" :aria-label="t('快捷键提示')" @keydown.up.stop @keydown.down.stop>
+  <aside class="shortcut-hint" :aria-label="t('快捷键提示')" tabindex="0" @keydown.up.stop @keydown.down.stop>
     <span v-if="!showTrash && singleKeyShortcutsEnabled"><kbd>N</kbd> {{ t('新建') }}</span>
     <span v-if="!showTrash && singleKeyShortcutsEnabled"><kbd>/</kbd> {{ t('搜索任务') }}</span>
     <span><kbd>↑↓</kbd> {{ t('切换') }}</span>

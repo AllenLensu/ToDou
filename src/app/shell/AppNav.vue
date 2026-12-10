@@ -5,7 +5,7 @@ import { locale, t } from '../../shared/i18n'
 import AppIcon from '../../shared/ui/AppIcon.vue'
 import SpringValue from '../../shared/ui/SpringValue.vue'
 import { stepSegmentSpring } from '../../shared/ui/segmentSpring'
-import { animateSprings, createUnderdampedSpring, springAxis } from '../../shared/ui/underdampedSpring'
+import { animateSprings, springAxis, stepMicroSpring } from '../../shared/ui/underdampedSpring'
 // 导航通过显式事件请求切换视图；上层工作区执行草稿离开保护并回传实际当前视图。
 import { appViews, type AppView } from './appViews'
 
@@ -27,7 +27,7 @@ const viewNames = computed<Record<AppView, string>>(() => ({
 const navElement = useTemplateRef<HTMLElement>('nav')
 const indicatorElement = useTemplateRef<HTMLElement>('indicator')
 const visibleTrashCount = computed<string | null>(() => trashCount > 0 ? (trashCount > 99 ? '99+' : String(trashCount)) : null)
-const stepCountSpring = createUnderdampedSpring(400, 24)
+const stepCountSpring = stepMicroSpring
 let navIndicator: ReturnType<typeof attachNavIndicator> | undefined
 
 onMounted(() => {
@@ -91,11 +91,13 @@ function attachNavIndicator(nav: HTMLElement, indicator: HTMLElement, countVisib
   let countElement: HTMLElement | null = null
   let alive = true
 
+  const indicatorBaseWidth = 10
+
   function paint() {
     const left = x.position + (followsSettings ? settingsOffset.position : 0)
-    // Set the actual width so fractional display scaling cannot magnify a rounded 1px stroke.
-    indicator.style.width = `${Math.max(0, width.position)}px`
-    indicator.style.transform = `translateX(${left}px)`
+    // 固定布局基宽并仅通过合成层 translateX + scaleX 渲染，避免每帧写入 width 触发回流。
+    const scale = Math.max(0, width.position) / indicatorBaseWidth
+    indicator.style.transform = `translateX(${left}px) scaleX(${scale})`
   }
 
   function syncSelection(immediate = false) {

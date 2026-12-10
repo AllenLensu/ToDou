@@ -40,6 +40,14 @@ function updateFollowUpMinutes(value: string | number) {
   patch({ followUpMinutes: value === '' ? null : Number(value) })
 }
 
+const followUpError = computed(() => {
+  const minutes = settings.value.followUpMinutes
+  if (minutes === null) return undefined
+  return Number.isSafeInteger(minutes) && minutes >= 5 && minutes <= 1440
+    ? undefined
+    : t('追提醒间隔须为 5–1440 分钟的整数')
+})
+
 function updateStrength(value: string | number) {
   if (value === 'normal' || value === 'alarm') patch({ strength: value as ReminderStrength })
 }
@@ -66,7 +74,7 @@ function updateStrength(value: string | number) {
         <option value="inherit">{{ t('跟随全局（{0} 分钟）', inheritedFollowUpMinutes) }}</option>
         <option value="custom">{{ t('单独设置') }}</option>
       </NothingInput>
-      <NothingInput v-if="settings.followUpMinutes !== null" :model-value="settings.followUpMinutes" :label="t('追提醒间隔（分钟）')" :show-label="true" type="number" min="5" max="1440" step="5" @update:model-value="updateFollowUpMinutes" />
+      <NothingInput v-if="settings.followUpMinutes !== null" :model-value="settings.followUpMinutes" :label="t('追提醒间隔（分钟）')" :show-label="true" type="number" min="5" max="1440" step="5" :error="followUpError" @update:model-value="updateFollowUpMinutes" />
     </div>
     <div class="setting-field tw:grid tw:gap-xs">
       <NothingInput :model-value="settings.strength" :label="t('提醒强度')" kind="select" @update:model-value="updateStrength" show-label :help="settings.strength === 'alarm' ? t('网页闹钟不会持续响铃。') : undefined">

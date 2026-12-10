@@ -7,6 +7,7 @@ export type Draft = {
   notes: string
   priority: Task['priority']
   status: TaskStatus
+  planDay: string
   dueAt: string
   remindAt: string
   parentTaskId: string
@@ -24,6 +25,7 @@ export function emptyDraft(reminderDefaults: ReminderSettings = DEFAULT_REMINDER
     notes: '',
     priority: 'none',
     status: 'todo',
+    planDay: '',
     dueAt: '',
     remindAt: '',
     parentTaskId: '',

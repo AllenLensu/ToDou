@@ -4,6 +4,7 @@ import { t } from '../../shared/i18n'
 // 内容寻址的不可变批次协议：先上传分片／块，最后发布可发现的清单，并校验读回内容。
 import { validateFieldChange, validateWireFieldChange, type FieldChange } from './fieldMerge'
 import type { RemoteFiles } from './providers/files'
+import { ensureSchema9Fences, requiresSchema9, schema9ChangeFence } from './schema9Fence'
 
 export interface ChangeBatch {
   name: string
@@ -167,16 +168,31 @@ async function contentForUpload(batch: ChangeBatch) {
 }
 
 export async function exchangeChangeBatches(
-  files: RemoteFiles, seen: ReadonlySet<string>, outgoing: ChangeBatch[],
+  files: RemoteFiles, seen: ReadonlySet<string>, outgoing: ChangeBatch[], repairOnly = false,
 ): Promise<{ incoming: ChangeBatch[]; acknowledged: string[] }> {
   const names = new Set(await files.list())
-  const batches = [...names].filter(name => name.startsWith(batchNamespace)).sort()
+  const batches = [...names].filter(name => name !== schema9ChangeFence && name.startsWith(batchNamespace)).sort()
   if (batches.some(name => !batchPattern.test(name))) throw new Error(t('网盘中存在无法识别的 ToDou 同步文件版本或名称。'))
   for (const batch of outgoing) {
     if (!batch.changes.length || !batchPattern.test(batch.name)) throw new Error(t('待上传的同步批次无效。'))
   }
   const manifest = await publicationManifest(outgoing)
   const publication = manifest?.name ?? outgoing[0]?.name
+  if (repairOnly && (!publication || !names.has(publication))) return { incoming: [], acknowledged: [] }
+  const free = files.remainingSlots?.() ?? Infinity
+  let publicationSlots = 0
+  if (Number.isFinite(free) && publication && !names.has(publication)) {
+    const additions = new Set([publication])
+    for (const batch of outgoing) {
+      const encoded = await contentForUpload(batch)
+      additions.add(manifest ? blockName(batch) : encoded.name)
+      for (const part of encoded.parts) additions.add(part.name)
+    }
+    publicationSlots = [...additions].filter(name => !names.has(name)).length
+    if (publicationSlots > free) {
+      throw new Error(t('同步目录可用空间不足以安全发布检查点，请腾出目录空间后重试。'))
+    }
+  }
   for (const previous of seen) {
     if (previous !== publication && !names.has(previous)) {
       throw new Error(t('网盘目录缺少此前已同步的文件，请核对目录或恢复缺失文件后重试。'))
@@ -186,6 +202,7 @@ export async function exchangeChangeBatches(
   async function publish() {
     if (!publication) return
     const alreadySeen = seen.has(publication) && names.has(publication)
+    if (!alreadySeen && outgoing.some(batch => batch.changes.some(requiresSchema9))) await ensureSchema9Fences(files, publicationSlots)
     for (const batch of outgoing) {
       if (alreadySeen && prepared.has(batch)) continue
       const encoded = await contentForUpload(batch)
@@ -199,6 +216,7 @@ export async function exchangeChangeBatches(
   // 先修复本机中断的发布，再读其他设备，避免双方都等对方修复残缺文件。
   const recovering = Boolean(publication && names.has(publication) && !seen.has(publication))
   if (recovering) await publish()
+  if (repairOnly) return { incoming: [], acknowledged: [] }
   const incoming: ChangeBatch[] = []
   for (const name of batches) {
     if (!seen.has(name) && name !== publication) incoming.push(await readBatch(files, name))

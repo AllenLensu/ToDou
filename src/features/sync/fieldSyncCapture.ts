@@ -8,7 +8,7 @@ export const emptyFieldSnapshot = (): SyncSnapshot => ({
 
 // 前后镜像使用同一投影，标签关联修改前也捕获任务的完整标签集合。
 const sources = [
-  ['tasks', 'tasks', 'id title notes url priority status dueAt remindAt categoryId parentTaskId recurrenceRule recurrenceSeriesId occurrenceAt completionStrategy reminderSettings createdAt updatedAt deletedAt tagIds'],
+  ['tasks', 'tasks', 'id title notes url priority status planDay dueAt remindAt categoryId parentTaskId recurrenceRule recurrenceSeriesId occurrenceAt completionStrategy reminderSettings createdAt updatedAt deletedAt tagIds'],
   ['checklistItems', 'checklist_items', 'id taskId title notes completed remindAt recurrenceRule recurrenceMode createdAt updatedAt deletedAt'],
   ['relations', 'task_relations', 'taskId relatedTaskId kind createdAt updatedAt deletedAt'],
   ['categories', 'categories', 'id name completionStrategy followUpMinutes createdAt updatedAt'],

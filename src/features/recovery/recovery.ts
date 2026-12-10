@@ -1,7 +1,7 @@
 import { newId } from '../../shared/database/transform'
 import { t } from '../../shared/i18n'
-import sqlite3InitModule, { type SqlValue } from '@sqlite.org/sqlite-wasm'
-import { migrateTaskDatabase, restoreSerializedDatabase, rowsFor, writeOpfsFile } from '../../shared/database/database'
+import type { SqlValue } from '@sqlite.org/sqlite-wasm'
+import { loadSqliteEngine, migrateTaskDatabase, restoreSerializedDatabase, rowsFor, writeOpfsFile } from '../../shared/database/database'
 import { createStoreHelpers } from '../../shared/database/helpers'
 import { writeTransaction } from '../../shared/database/transaction'
 import { createSnapshotStorage, readSnapshot } from '../sync/snapshotStorage'
@@ -13,7 +13,8 @@ import { parseLocalDataExport, validateLocalSnapshot } from './localDataTransfer
 import type { LocalDataExport } from './localDataExport'
 import { restoreMetaKey, type RestoreBinding } from '../sync/sharedRestore'
 import { pauseRestoredFieldSync } from '../sync/fieldSyncSchema'
-import { createKvvfsRecoveryStorage, indexedRecoveryCopies } from './kvvfsRecovery'
+import { createKvvfsRecoveryStorage } from './kvvfsRecovery'
+import { indexedRecoveryCopies } from '../../shared/database/kvvfsArchive'
 
 export type LocalRecoveryCopy = { name: string; byteLength: number }
 export type LocalRecoveryResult = { preservedCopy: string | null }
@@ -62,7 +63,7 @@ export const createOpfsRecoveryStorage = (directory: FileSystemDirectoryHandle):
 
 const localStorage = async (): Promise<RecoveryStorage> => {
   if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) {
-    const sqlite = await sqlite3InitModule()
+    const sqlite = await loadSqliteEngine()
     if (!sqlite.oo1.JsStorageDb || !globalThis.indexedDB) throw new Error(t('当前环境无法保存恢复前副本，请检查浏览器本地存储权限。'))
     return createKvvfsRecoveryStorage(sqlite, indexedRecoveryCopies(globalThis.indexedDB))
   }
@@ -74,7 +75,7 @@ export const listLocalRecoveryCopies = async (): Promise<LocalRecoveryCopy[]> =>
 /** 在独立内存库生成替换镜像，不接触失败数据库或仍在使用的存储实例。 */
 export const databaseImageFromLocalData = async (data: LocalDataExport, binding?: RestoreBinding): Promise<Uint8Array> => {
   const validated = parseLocalDataExport(JSON.stringify(data))
-  const sqlite3 = await sqlite3InitModule()
+  const sqlite3 = await loadSqliteEngine()
   const db = new sqlite3.oo1.DB(':memory:')
   try {
     migrateTaskDatabase(db)
@@ -88,7 +89,7 @@ export const databaseImageFromLocalData = async (data: LocalDataExport, binding?
 export const validatedRecoveryImage = async (bytes: Uint8Array): Promise<Uint8Array> => {
   const header = new TextDecoder().decode(bytes.subarray(0, 16))
   if (bytes.byteLength < 100 || header !== 'SQLite format 3\0') throw new Error(t('该副本不是可读取的 SQLite 数据库，当前数据未被替换'))
-  const sqlite3 = await sqlite3InitModule()
+  const sqlite3 = await loadSqliteEngine()
   const db = restoreSerializedDatabase(sqlite3, bytes, () => t('副本无法读取，当前数据未被替换'))
   try {
     const integrity = rowsFor(db, 'PRAGMA integrity_check')
@@ -100,7 +101,7 @@ export const validatedRecoveryImage = async (bytes: Uint8Array): Promise<Uint8Ar
     const rawJson = (value: SqlValue | undefined) => value === null ? null : JSON.parse(String(value))
     const snapshot = readSnapshot(createStoreHelpers(db), {
       task: (row, tags) => Object.assign(taskFromRow(row, tags), {
-        id: row.id, priority: row.priority, status: row.status, dueAt: row.due_at, remindAt: row.remind_at,
+        id: row.id, priority: row.priority, status: row.status, planDay: row.plan_day, dueAt: row.due_at, remindAt: row.remind_at,
         occurrenceAt: row.occurrence_at, completionStrategy: row.completion_strategy, reminderSettings: rawJson(row.reminder_settings),
       }),
       category: row => Object.assign(categoryFromRow(row), {
@@ -112,7 +113,7 @@ export const validatedRecoveryImage = async (bytes: Uint8Array): Promise<Uint8Ar
       },
       history: row => historyWithSnapshot(row, rawJson(row.snapshot_json)),
     })
-    validateLocalSnapshot(snapshot, 6)
+    validateLocalSnapshot(snapshot, 9)
     // 清除旧同步交换状态并暂停设备，避免恢复后的旧内容直接继续同步；不自动替换其他设备的数据。
     pauseRestoredFieldSync(db)
     return sqlite3.capi.sqlite3_js_db_export(db)

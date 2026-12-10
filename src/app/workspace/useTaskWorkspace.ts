@@ -50,6 +50,16 @@ export type PendingNavigation = (() => void | Promise<void>) | 'review-restored-
 
 export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () => Promise<TaskStore> = createTaskStore) {
   const store = shallowRef<TaskStore | null>(null)
+  let closingStore: TaskStore | null = null
+  async function closeWorkspaceStore() {
+    closingStore ??= store.value
+    store.value = null
+    // Retain the handle until close succeeds, including across takeover and reopen retries.
+    if (closingStore) {
+      await closingStore.close()
+      closingStore = null
+    }
+  }
   const templates = shallowRef<TaskTemplate[]>([])
   const tasks = shallowRef<Task[]>([])
   const deletedTasks = shallowRef<Task[]>([])
@@ -67,6 +77,8 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
   const isLoading = shallowRef(true)
   const isNavigating = shallowRef(false)
   const isMutating = shallowRef(false)
+  const windowSuspended = shallowRef(false)
+  let reloadParkedEditor = false
   const recoveryRequired = shallowRef(false)
   const errorMessage = shallowRef('')
   const statusNotice = shallowRef<(() => string) | null>(null)
@@ -82,7 +94,7 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
     finally { isMutating.value = false }
   }
 
-  const canMutate = () => !isMutating.value && !isNavigating.value && !recoveryRequired.value
+  const canMutate = () => !windowSuspended.value && !isMutating.value && !isNavigating.value && !recoveryRequired.value
 
   const search = useTaskSearch({ tasks, checklistItems: allChecklistItems, tags, listFilter })
   const filterPresets = useTaskFilterPresets({ tasks, tags, scope: listFilter, query: search.query, applyScopeQuery: search.applyScopeQuery })
@@ -134,11 +146,25 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
     canReplace: (fromShared) => !isSaving.value && !isLoading.value
       && (!fromShared || !(isMutating.value || isNavigating.value || quickCapture.busy.value)),
     commitDraft: async () => !store.value || recoveryRequired.value || editor.flush(),
+    canCopyTask: () => Boolean(store.value) && !isLoading.value && !isSaving.value && canMutate() && !quickCapture.busy.value,
+    copyTask: (snapshot, id) => withMutation(async () => {
+      errorMessage.value = ''
+      statusNotice.value = null
+      try {
+        const task = await store.value!.restoreTaskFromBackup(snapshot, id)
+        statusNotice.value = notice('已恢复任务副本「{0}」。', task.title)
+      } catch (error) {
+        reportSaveError(error)
+        throw error
+      }
+      // 复制已经提交；即使重新读取列表失败，也应关闭预览以免重试产生第二份副本。
+      try { await refreshTasks() } catch (error) { reportSaveError(error) }
+    }),
   })
   const localRecovery = recovery.controls
 
   // 暂时隐藏不可用的库，使同步不能在初始化、导入或恢复期间进入旧库。
-  const syncStore = computed(() => isLoading.value || recovery.isBusy.value || recoveryRequired.value ? null : store.value)
+  const syncStore = computed(() => windowSuspended.value || isLoading.value || recovery.isBusy.value || recoveryRequired.value ? null : store.value)
   const deviceSync = useDeviceSync(syncStore, applySyncedChanges)
   const sharedRestore = useSharedRestore(syncStore, () => deviceSync.scope, async (data, binding, assertUnchanged) => {
     const checkDirectory = async () => {
@@ -160,7 +186,7 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
   const recoveryBackup = useWorkspaceRecoveryBackup(store, syncStore, backups)
 
   const clock = useWorkspaceClock({
-    canResume: () => !recoveryRequired.value && !isLoading.value && !recovery.isBusy.value && Boolean(store.value),
+    canResume: () => !windowSuspended.value && !recoveryRequired.value && !isLoading.value && !recovery.isBusy.value && Boolean(store.value),
     onResume: async () => {
       await refreshTasks()
       if (selectedId.value) await loadTaskExtras(selectedId.value)
@@ -308,8 +334,7 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
         holdEdits()
       }
       restartReminders = false
-      store.value?.close()
-      store.value = null
+      await closeWorkspaceStore()
       const result = await action()
       if (!await initializeWorkspace()) throw new Error(t('文件已恢复，但仍无法打开。请保留原文件副本后重试。'))
       recoveryBackup.dataChanged()
@@ -337,7 +362,7 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
   }
 
   async function navigate(action: () => void | Promise<void>, fromShortcut = false) {
-    if (isNavigating.value || isMutating.value) return
+    if (windowSuspended.value || isNavigating.value || isMutating.value) return
     // flush 会排空已有任务保存期间的新输入，但不创建未保存的新任务；失败则保留草稿和待执行动作。
     // 等待保存时允许新的导航意图或“继续编辑”使本次失效，只有最新意图能继续。
     const revision = ++navigationRevision
@@ -445,10 +470,14 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
   }
 
   async function refreshTasks() {
-    if (!store.value) return
-    templates.value = await store.value.listTemplates()
-    const snapshot = await loadWorkspace(store.value, tasks.value)
-    Object.assign(reminderSettings, await store.value.getReminderSettings())
+    const activeStore = store.value
+    if (!activeStore) return
+    const latestTemplates = await activeStore.listTemplates()
+    const snapshot = await loadWorkspace(activeStore, tasks.value)
+    const settings = await activeStore.getReminderSettings()
+    if (activeStore !== store.value) return
+    templates.value = latestTemplates
+    Object.assign(reminderSettings, settings)
     tasks.value = snapshot.tasks
     deletedTasks.value = snapshot.deletedTasks
     categories.value = snapshot.categories
@@ -605,26 +634,44 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
     isLoading.value = true
     errorMessage.value = ''
     statusNotice.value = null
-    await reminders.suspend()
-    reminders.clearQueue()
-    if (store.value) {
-      store.value.close()
-      store.value = null
-    }
     try {
+      await reminders.suspend()
+      reminders.clearQueue()
+      await closeWorkspaceStore()
       const activeStore = await openStore()
       store.value = activeStore
       recoveryRequired.value = false
       recovery.clearError()
       await refreshTasks()
+      if (reloadParkedEditor) {
+        const id = selectedId.value
+        const task = selectedTask.value
+        if (id && task) {
+          const extras = await loadTaskExtrasUseCase(activeStore, id, tasks.value, deletedTasks.value)
+          history.value = extras.history
+          checklistItems.value = extras.checklistItems
+          if (!editor.isDirty()) editor.load(task, extras.relatedTaskIds)
+        } else if (id && editor.isDirty()) {
+          selectedId.value = null
+          isCreating.value = true
+          history.value = []
+          checklistItems.value = []
+        } else if (id) clearDraft()
+        if (editor.isDirty()) {
+          editor.holdForReview(Boolean(selectedId.value))
+          statusNotice.value = notice('草稿已保留，请检查后手动保存。')
+        }
+        reloadParkedEditor = false
+      }
       appearance.applyLoadedTheme(await store.value.getUiTheme())
       await reminders.loadPermission()
       await reminders.start()
       return true
     } catch (error) {
       reportSaveError(error)
-      store.value?.close()
-      store.value = null
+      if (store.value) {
+        try { await closeWorkspaceStore() } catch (closeError) { reportSaveError(closeError) }
+      }
       await recovery.loadCopies()
       return false
     } finally {
@@ -633,13 +680,50 @@ export function useTaskWorkspace(initialView: AppView = 'tasks', openStore: () =
   }
 
   async function retryInitialization() {
-    if (isLoading.value || isSaving.value || isMutating.value || recovery.isBusy.value) return false
+    if (windowSuspended.value || isLoading.value || isSaving.value || isMutating.value || recovery.isBusy.value) return false
     return initializeWorkspace()
+  }
+
+  async function prepareWindowHandoff() {
+    // An active import/restore can replace the file outside the store queue.
+    if (windowSuspended.value || isLoading.value || recovery.isBusy.value || sharedRestore.busy ||
+      isMutating.value || isNavigating.value || quickCapture.busy.value || deviceSync.busy ||
+      backups.busy.value || reminders.actionBusy.value) return false
+    windowSuspended.value = true
+    ++navigationRevision
+    let remindersPaused = false
+    try {
+      await reminders.pause()
+      remindersPaused = true
+      if (store.value) await editor.flush()
+      if (editor.isDirty()) editor.holdForReview(Boolean(selectedId.value))
+      reminders.clearQueue()
+      reloadParkedEditor = true
+      await closeWorkspaceStore()
+      return true
+    } catch (error) {
+      windowSuspended.value = false
+      if (remindersPaused) reminders.release()
+      if (store.value) await reminders.start().catch(reportSaveError)
+      reportSaveError(error)
+      return false
+    }
+  }
+
+  async function resumeWindowWorkspace() {
+    if (!windowSuspended.value || isLoading.value) return Boolean(store.value) && !isLoading.value
+    backups.reloadAfterHandoff()
+    reminders.release()
+    try { return await initializeWorkspace() }
+    finally { windowSuspended.value = false }
   }
 
   onMounted(() => { void initializeWorkspace() })
 
   return {
+    windowSuspended,
+    prepareWindowHandoff,
+    resumeWindowWorkspace,
     deviceSync,
     syncItemLabel,
     tasks,

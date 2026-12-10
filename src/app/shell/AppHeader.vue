@@ -28,10 +28,10 @@ function fitCount(count: number, columns = statCountColumns) {
 </script>
 
 <template>
-  <header class="topbar" :class="{ 'has-reminder': reminding }" :style="{ '--topbar-open-columns': openCountColumns, '--topbar-count-columns': statCountColumns }">
+  <header class="topbar" :class="{ 'has-reminder': reminding }" :style="{ '--topbar-open-columns': openCountColumns, '--topbar-count-columns': statCountColumns }" tabindex="0">
     <div class="topbar-brand">
       <h1 class="topbar-title">TODOU</h1>
-      <p class="lede">From To-Do to Ta-Da.</p>
+      <p class="lede" lang="en">From To-Do to Ta-Da.</p>
     </div>
     <div class="topbar-meta">
       <span class="meta-label">{{ t('OPEN ITEMS') }}</span>
@@ -88,7 +88,7 @@ function fitCount(count: number, columns = statCountColumns) {
   display: block;
   inline-size: calc(1ch * var(--topbar-open-columns));
   color: var(--text-display);
-  font: normal clamp(calc(2.5rem * var(--display-body-scale)), calc(4vw * var(--display-body-scale)), calc(3.5rem * var(--display-body-scale))) / 1 var(--font-display);
+  font: normal clamp(max(36px, calc(2.5rem * var(--display-body-scale))), calc(4vw * var(--display-body-scale)), calc(3.5rem * var(--display-body-scale))) / 1 var(--font-display);
   letter-spacing: -.06em;
   font-variation-settings: 'ROND' 100, 'wght' 500;
 }
@@ -119,7 +119,7 @@ function fitCount(count: number, columns = statCountColumns) {
   .topbar-brand { min-inline-size: 0; overflow-wrap: anywhere; }
   .lede { display: none; }
   .topbar-title { font-size: calc(1.5rem * var(--display-body-scale)); }
-  .topbar-count { flex: none; font-size: calc(2.25rem * var(--display-body-scale)); text-align: end; }
+  .topbar-count { flex: none; font-size: max(36px, calc(2.25rem * var(--display-body-scale))); text-align: end; }
   .topbar-meta { display: flex; flex-wrap: wrap; justify-content: end; align-items: baseline; max-inline-size: 100%; margin-inline-start: auto; gap: var(--space-xs); }
   .meta-label { min-inline-size: 0; overflow-wrap: anywhere; letter-spacing: .02em; }
   .topbar-stats { flex: 1 0 100%; min-inline-size: 0; gap: 2px var(--space-sm); border: 0; padding: 0; }

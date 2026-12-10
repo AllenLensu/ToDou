@@ -1,5 +1,5 @@
 import { t } from '../../../shared/i18n'
-// 纯内存搜索与命中线索；NFKC 和大小写统一只用于匹配，不改动存储的原文。
+// 纯内存规范化索引与命中线索；不用 SQLite FTS 以免改动库结构与中文子串语义，匹配不改原文。
 import type { ChecklistItem } from '../../checklists/checklistModel'
 import type { Tag } from '../../tags/taxonomyModel'
 import type { Task } from '../taskModel'

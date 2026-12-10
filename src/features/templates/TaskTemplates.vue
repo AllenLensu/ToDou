@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { getLocale, t } from '../../shared/i18n'
 
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import NothingInput from '../../shared/ui/NothingInput.vue'
 import { instantiateTemplate, type TaskTemplate } from './taskTemplate'
 import type { Task } from '../tasks/taskModel'
@@ -12,6 +12,27 @@ const emit = defineEmits<{ save: [day: string]; apply: [id: string, day: string]
 const day = shallowRef('')
 const id = shallowRef('')
 const removing = shallowRef(false)
+const removeButton = useTemplateRef<HTMLButtonElement>('removeButton')
+const cancelRemoveButton = useTemplateRef<HTMLButtonElement>('cancelRemoveButton')
+
+async function startRemoving() {
+  removing.value = true
+  await nextTick()
+  cancelRemoveButton.value?.focus?.()
+}
+
+async function cancelRemoving() {
+  removing.value = false
+  await nextTick()
+  removeButton.value?.focus?.()
+}
+
+async function confirmRemoving() {
+  emit('remove', id.value)
+  removing.value = false
+  await nextTick()
+  removeButton.value?.focus?.()
+}
 const selected = computed(() => props.templates.find(t => t.id === id.value))
 watch(() => props.source?.id, () => { day.value = toLocalDateTime(props.source?.dueAt ?? props.source?.remindAt ?? new Date().toISOString()).slice(0, 10) }, { immediate: true })
 watch(() => props.templates, items => { if (!items.some(t => t.id === id.value)) id.value = items[0]?.id ?? '' }, { immediate: true })
@@ -56,13 +77,13 @@ const previewRows = computed(() => {
         </div>
       </dl>
       <div class="tw:flex tw:flex-wrap tw:gap-xs">
-        <button v-if="source" class="template-btn action-button" type="button" :disabled="!day" @click="emit('save', day)">{{ t('保存本机模板') }}</button>
+        <button v-if="source" class="template-btn button button-quiet" type="button" :disabled="!day" @click="emit('save', day)">{{ t('保存本机模板') }}</button>
         <template v-else>
-          <button class="template-btn action-button is-primary" type="button" :disabled="!preview?.content" @click="emit('apply', id, day)">{{ t('创建独立任务') }}</button>
-          <button v-if="!removing" class="template-btn action-button is-quiet" type="button" @click="removing = true">{{ t('删除模板') }}</button>
+          <button class="template-btn button button-primary" type="button" :disabled="!preview?.content" @click="emit('apply', id, day)">{{ t('创建独立任务') }}</button>
+          <button v-if="!removing" ref="removeButton" class="template-btn button button-link" type="button" @click="startRemoving">{{ t('删除模板') }}</button>
           <template v-else>
-            <button class="template-btn action-button" type="button" @click="removing = false">{{ t('取消') }}</button>
-            <button class="template-btn action-button is-danger" type="button" @click="emit('remove', id); removing = false">{{ t('确认删除模板') }}</button>
+            <button ref="cancelRemoveButton" class="template-btn button button-quiet" type="button" @click="cancelRemoving">{{ t('取消') }}</button>
+            <button class="template-btn button button-danger" type="button" @click="confirmRemoving">{{ t('确认删除模板') }}</button>
           </template>
         </template>
       </div>

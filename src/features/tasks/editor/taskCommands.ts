@@ -107,9 +107,9 @@ export function createTaskCommands({
       const ids = inputs.map(() => newId()).sort()
       const timestamp = nowIso()
       const created: Task[] = []
-      for (const [index, { title, remindAt }] of inputs.entries()) {
+      for (const [index, { title, remindAt, planDay }] of inputs.entries()) {
         const identity = { id: ids[index]!, timestamp }
-        created.push(writeTaskInTransaction(null, { title, remindAt }, true, identity))
+        created.push(writeTaskInTransaction(null, { title, remindAt, planDay }, true, identity))
       }
       if (created.length) edits.batch = null
       return created

@@ -31,7 +31,7 @@ function checkFields(...fields: SnapshotField[]) {
 }
 
 const taskDetails = checkFields('id', 'title', 'notes', 'url', 'recurrenceRule', 'recurrenceSeriesId',
-  'priority', 'status', 'completionStrategy', 'dueAt', 'remindAt', 'occurrenceAt', 'createdAt', 'updatedAt', 'deletedAt')
+  'priority', 'status', 'completionStrategy', 'planDay', 'dueAt', 'remindAt', 'occurrenceAt', 'createdAt', 'updatedAt', 'deletedAt')
 const reminders = checkFields('mode', 'strength', 'followUpMinutes', 'quietHoursEnabled', 'notifyAfterQuietHours', 'quietStart', 'quietEnd')
 const categoryDetails = checkFields('name', 'completionStrategy')
 const categoryTimes = checkFields('followUpMinutes', 'createdAt', 'updatedAt')
@@ -41,7 +41,7 @@ const relationDetails = checkFields('kind', 'createdAt', 'updatedAt', 'deletedAt
 const historyDetails = checkFields('operation', 'createdAt')
 
 /** 替换事务删除旧数据前，先校验全部记录、引用及父子关系，避免部分有效数据被静默导入。 */
-export const validateLocalSnapshot = (value: unknown, schemaVersion = 8): SyncSnapshot => {
+export const validateLocalSnapshot = (value: unknown, schemaVersion?: number): SyncSnapshot => {
   // A task and its history images often share timestamps. Keep the cache within this validation.
   let lastDate: string | undefined
   const checkDate = (value: unknown) => {
@@ -76,6 +76,7 @@ export const validateLocalSnapshot = (value: unknown, schemaVersion = 8): SyncSn
     if (typeof id !== 'string' || !ids.has(id)) fail(t('{0} 引用不存在', `${path}.${field}`))
   }
   const validateTask = (row: Row, path: string, historical = false) => {
+    if (schemaVersion !== 9 && !Object.hasOwn(row, 'planDay')) row.planDay = null
     taskDetails(row, path, checkDate)
     reference(row.categoryId, categoryIds, path, 'categoryId', true)
     reference(row.parentTaskId, taskIds, path, 'parentTaskId', true)
@@ -150,7 +151,7 @@ export const parseLocalDataExport = (raw: string): LocalDataExport => {
     throw new Error(t('导入文件不是受支持的 ToDou 本地数据格式'))
   }
   const candidate = parsed as Record<string, unknown>
-  if (candidate.schemaVersion !== 6 && candidate.schemaVersion !== 7 && candidate.schemaVersion !== 8) {
+  if (candidate.schemaVersion !== 6 && candidate.schemaVersion !== 7 && candidate.schemaVersion !== 8 && candidate.schemaVersion !== 9) {
     throw new Error(t('导入文件的数据库版本不受支持，请先使用当前版本重新导出'))
   }
   repairDate(candidate, 'exportedAt')

@@ -45,6 +45,6 @@ const detail = computed(() => {
       <p v-if="detail">{{ detail }}</p>
       <p v-if="candidateVersion">{{ t('下载的构建：{0}', candidateVersion) }}</p>
     </div>
-    <button v-if="failure || retrying" type="button" class="action-button tw:my-xs" :class="embedded ? '' : 'settings-icon-note'" :disabled="retrying || downloading" @click="retry">{{ t('重试离线缓存') }}</button>
+    <button v-if="failure || retrying" type="button" class="button button-quiet tw:my-xs" :class="embedded ? '' : 'settings-icon-note'" :disabled="retrying || downloading" @click="retry">{{ t('重试离线缓存') }}</button>
   </section>
 </template>

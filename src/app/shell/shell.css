@@ -24,6 +24,43 @@
 
 .app-shell {
   --scroll-reading-gap: var(--space-md);
+  overflow-x: clip;
+}
+
+.startup-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 100svh;
+  padding-inline: max(var(--space-md), calc((100% - 38rem) / 2));
+  padding-block: calc(clamp(var(--space-xl), 20vh, 12rem) + env(safe-area-inset-top)) calc(var(--space-lg) + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+
+.startup-notice h1 {
+  max-width: 100%;
+  color: var(--text-display);
+  font-size: clamp(calc(1.5 * var(--type-body)), calc(1.5 * var(--type-body) + 1vw), calc(2.5 * var(--type-body)));
+  font-weight: 500;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.startup-notice p {
+  max-width: 100%;
+  margin-top: var(--space-sm);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.startup-notice .button {
+  padding-inline: var(--space-md);
+}
+
+.startup-notice .button[aria-busy='true'] {
+  opacity: .65;
+  cursor: progress;
 }
 
 .app-shell>.status-banner {
@@ -37,7 +74,7 @@
   overflow-wrap: anywhere;
 }
 
-.app-shell>.status-banner>span {
+.app-shell>.status-banner>* {
   min-width: 0;
 }
 
@@ -136,21 +173,25 @@
 
   .app-main>.workspace {
     position: relative;
+    overflow: hidden;
     margin-inline-end: calc(-1 * var(--scrollbar-width));
   }
 
-  .app-main>.workspace:is(:not(.workspace-list-only), :has(>.task-detail-exiting)) {
-    overflow: hidden;
-  }
-
-  .workspace>.task-detail {
+  .workspace>.task-column {
     block-size: 100%;
   }
 
-  .workspace-list-only>.task-detail-exiting {
+  .workspace>.task-column:not(.with-capture) {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .workspace>.task-detail {
     position: absolute;
-    inset-block-start: 0;
-    inset-inline: 0 var(--scroll-reading-gap);
+    inset: 0;
+    z-index: 10;
+    block-size: 100%;
+    padding-inline-end: var(--scroll-reading-gap);
     background: var(--bg);
   }
 }

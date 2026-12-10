@@ -1,4 +1,5 @@
 import { isPersistedDate } from '../../shared/time/persistedDate'
+import { isPlanDay } from '../../shared/time/planDay'
 import { CHECKLIST_RECURRENCE_MODES } from '../checklists/checklistModel'
 import { REMINDER_MODES, REMINDER_STRENGTHS } from '../reminders/reminderModel'
 import { PARENT_COMPLETION_STRATEGIES, TASK_PRIORITIES, TASK_STATUSES } from '../tasks/taskModel'
@@ -32,7 +33,7 @@ export const snapshotRules = {
   notes: optionalText, url: optionalText, recurrenceRule: optionalText, priority: oneOf(TASK_PRIORITIES),
   status: oneOf(TASK_STATUSES), completionStrategy: nullable(oneOf(PARENT_COMPLETION_STRATEGIES)),
   categoryId: optionalId, parentTaskId: optionalId, recurrenceSeriesId: optionalId,
-  dueAt: optionalDate, remindAt: optionalDate, occurrenceAt: optionalDate,
+  planDay: nullable(isPlanDay), dueAt: optionalDate, remindAt: optionalDate, occurrenceAt: optionalDate,
   createdAt: date, updatedAt: date, deletedAt: optionalDate,
   completed: isBool, recurrenceMode: oneOf(CHECKLIST_RECURRENCE_MODES), kind: oneOf(['related']),
   reminderSettings: nullable(exactFields(reminderFields)),

@@ -1,11 +1,11 @@
-import { localCalendarDate } from '../../../shared/time/localDateTime'
+import { localCalendarDate, toLocalDateTime } from '../../../shared/time/localDateTime'
 import { t } from '../../../shared/i18n'
 import type { ChecklistItem } from '../../checklists/checklistModel'
 import type { ReminderRuntimeStateMap } from '../../reminders/reminderModel'
 import type { Task } from '../taskModel'
 
 /**
- * 任务列表范围：TODAY 包含当天到期／提醒和此前逾期的未结束任务，
+ * TODAY 包含截至今天的计划、当天到期／提醒和此前逾期的未结束任务，
  * UPCOMING 包含后续七天内到期／提醒的未结束任务，DONE 包含完成或取消。
  * 日期窗口以本地日历日的零点为界；调用方先排除回收站，本模块不检查 deletedAt。
  */
@@ -60,6 +60,7 @@ export function snoozedTime(runtime: ReminderRuntimeStateMap, kind: 'task' | 'ch
 
 export function scheduleWindow(filter: 'today' | 'upcoming', now: Date, runtime: ReminderRuntimeStateMap) {
   const today = filter === 'today'
+  const localDay = today ? toLocalDateTime(now.toISOString()).slice(0, 10) : ''
   const from = +startOfLocalDay(now, today ? 0 : 1)
   const to = +startOfLocalDay(now, today ? 1 : 8)
   function reminder(kind: 'task' | 'checklist', item: Pick<Task, 'id' | 'remindAt'>) {
@@ -72,7 +73,20 @@ export function scheduleWindow(filter: 'today' | 'upcoming', now: Date, runtime:
     const remind = reminder('task', task)
     return due < to && (today || due >= from) ? Math.min(due, remind ?? Infinity) : remind
   }
-  return { to, taskTime, reminder }
+  function includesPlan(task: Task) {
+    return Boolean(task.planDay && task.planDay <= localDay)
+  }
+  function timing(task: Task) {
+    const time = taskTime(task)
+    if (time === null && !includesPlan(task)) return null
+    return {
+      time: time ?? from,
+      overdue: today && isOverdue(task, now),
+      previousPlan: Boolean(task.planDay && task.planDay < localDay),
+      dateOnly: time === null ? task.planDay : null,
+    }
+  }
+  return { to, taskTime, includesPlan, timing, reminder }
 }
 
 export function scheduledTime(task: Task, filter: 'today' | 'upcoming', now: Date, runtime: ReminderRuntimeStateMap) {
@@ -87,7 +101,7 @@ export function taskCounts(tasks: Task[], now: Date, runtime: ReminderRuntimeSta
     counts.open++
     const due = timeOf(task.dueAt)
     if (due < now.getTime()) counts.overdue++
-    if (due < window.to || window.reminder('task', task) !== null) counts.today++
+    if (due < window.to || window.includesPlan(task) || window.reminder('task', task) !== null) counts.today++
   }
   return counts
 }
@@ -95,14 +109,16 @@ export function taskCounts(tasks: Task[], now: Date, runtime: ReminderRuntimeSta
 export function matchesFilter(task: Task, filter: TaskListFilter, now = new Date(), runtime: ReminderRuntimeStateMap = {}) {
   if (filter === 'all') return true
   if (filter === 'done') return isClosed(task)
-  return !isClosed(task) && scheduledTime(task, filter, now, runtime) !== null
+  if (isClosed(task)) return false
+  const window = scheduleWindow(filter, now, runtime)
+  return window.includesPlan(task) || window.taskTime(task) !== null
 }
 
 export function filterTasks(tasks: Task[], filter: TaskListFilter, now = new Date(), runtime: ReminderRuntimeStateMap = {}) {
   if (filter === 'all') return tasks.slice()
   if (filter === 'done') return tasks.filter(isClosed)
   const window = scheduleWindow(filter, now, runtime)
-  return tasks.filter(task => !isClosed(task) && window.taskTime(task) !== null)
+  return tasks.filter(task => !isClosed(task) && (window.includesPlan(task) || window.taskTime(task) !== null))
 }
 
 /** 日常视图按检查项自己的提醒筛选；ALL 保持既有的完整检查项总览。 */

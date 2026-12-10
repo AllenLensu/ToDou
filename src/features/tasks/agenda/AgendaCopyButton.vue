@@ -31,7 +31,7 @@ async function copyAgenda() {
 
 <template>
   <div class="agenda-copy">
-    <button class="action-button" type="button" :disabled="copying || !rows.length" @click="copyAgenda">{{ t('复制当前日程') }}</button>
+    <button class="button button-quiet" type="button" :disabled="copying || !rows.length" @click="copyAgenda">{{ t('复制当前日程') }}</button>
     <span role="status">{{ copied ? t('日程已复制') : '' }}</span>
     <label v-if="fallback">{{ t('请选择并复制日程文本') }}
       <textarea ref="field" :value="fallback" rows="5" readonly spellcheck="false" />

@@ -84,6 +84,13 @@ details[open] > .disclosure-summary::before { content: '−'; color: var(--text-
 }
 .settings-icon-note { margin-inline-start: calc(var(--settings-marker-size) + var(--settings-marker-gap)); }
 
+.nothing-input-select-option.is-active,
+.nothing-input-select-option:not(.is-disabled):hover {
+  color: var(--text-display);
+  outline: 1px solid var(--control-border);
+  outline-offset: -1px;
+}
+
 .nothing-input-select-trigger:focus-visible + [role='listbox'] .is-active {
   outline: 2px solid var(--interactive);
   outline-offset: -2px;

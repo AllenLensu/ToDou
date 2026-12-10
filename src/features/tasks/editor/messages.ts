@@ -1,4 +1,6 @@
 export default {
+  "计划日期": "Planned date",
+  "无计划日期": "No planned date",
   "请选择改期范围以保存。": "Choose which occurrences to update before saving.",
   "离开将丢失未保存的修改。": "Leaving will discard your unsaved changes.",
   "编辑任务": "Edit task",

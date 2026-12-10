@@ -24,6 +24,9 @@ export function installFieldSyncSchema(db: Database) {
     CREATE TABLE IF NOT EXISTS sync_seen (
       scope TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(scope, name)
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS sync_receipts (
+      scope TEXT NOT NULL, name TEXT NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(scope, name, part)
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY) WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS sync_field_insert AFTER INSERT ON sync_fields BEGIN
       INSERT INTO sync_pending SELECT scope,NEW.key FROM sync_devices WHERE true ON CONFLICT DO NOTHING;
@@ -47,6 +50,7 @@ export function pauseRestoredFieldSync(db: Database) {
     DELETE FROM sync_fields;
     DELETE FROM sync_pending;
     DELETE FROM sync_seen;
+    DELETE FROM sync_receipts;
     DELETE FROM sync_meta;
     INSERT INTO sync_meta VALUES ('restored');
     UPDATE sync_devices SET paused = 1, last_success = NULL, generation = lower(hex(randomblob(16)));`)

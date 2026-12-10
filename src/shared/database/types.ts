@@ -33,7 +33,7 @@ export interface TaskStore {
   deleteTemplate(id: string): Promise<void>
   applyTemplate(id: string, day: string): Promise<Task>
   createTask(input: Partial<TaskInput> & Pick<TaskInput, 'title'>): Promise<Task>
-  createTasks(inputs: readonly Pick<TaskInput, 'title' | 'remindAt'>[]): Promise<Task[]>
+  createTasks(inputs: readonly Pick<TaskInput, 'title' | 'remindAt' | 'planDay'>[]): Promise<Task[]>
   updateTask(id: string, input: Partial<TaskInput>): Promise<Task>
   saveTask(id: string | null, input: Partial<TaskInput>, relatedTaskIds: string[], editBatchId?: string, scope?: RecurrenceScope): Promise<Task>
   generateTaskOccurrences(now?: Date): Promise<number>
@@ -79,18 +79,22 @@ export interface TaskStore {
   /** 冻结可重试的待传版本；generation 随网络结果回传，用于拒绝恢复前的旧结果。 */
   prepareFieldSync(scope: string): Promise<{ changes: FieldChange[]; seen: string[]; generation: string; restoreId?: string }>
   finishFieldSync(scope: string, incoming: Array<{ name: string; changes: FieldChange[] }>,
-    sent: FieldChange[], acknowledged: string[], expectedGeneration?: string): Promise<void>
+    sent: FieldChange[], acknowledged: string[], expectedGeneration?: string,
+    checkpoint?: import('../../features/sync/syncCheckpoint').CheckpointCommit): Promise<void>
+  readFieldSyncReceipt(scope: string, name: string): Promise<string | null>
   fieldSyncStatus(scope: string): Promise<{ generation: string | null; pending: number; conflicts: Array<{ key: string; versions: FieldChange[] }>; lastSuccess: string | null; paused: boolean; restoreId?: string }>
   fieldSyncPendingDetails(scope: string, offset?: number): Promise<import('../../features/sync/pendingSyncDetails').PendingDetailsPage>
   chooseSyncField(scope: string, key: string, value: FieldValue): Promise<void>
   exportLocalData(): Promise<LocalDataExport>
   replaceLocalData(snapshot: SyncSnapshot): Promise<void>
+  restoreTaskFromBackup(snapshot: SyncSnapshot, taskId: string): Promise<Task>
   /** Observes committed changes to the data included in a local export. */
   onDataSaved(listener: () => void): () => void
   /** 持久化失败后保持禁写，直至重新打开数据库；此标志可同步读取。 */
   getLocalWriteRevision(): number
   isRecoveryRequired(): boolean
-  close(): void
+  /** Stops accepting writes immediately and resolves after queued writes and database close. */
+  close(): Promise<void>
 }
 
 export type SqlRow = Record<string, SqlValue>

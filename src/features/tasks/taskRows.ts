@@ -1,5 +1,6 @@
 import { t } from '../../shared/i18n'
 import { optionalDateInput, repairLegacyCalendarDay } from '../../shared/time/persistedDate'
+import { optionalPlanDay } from '../../shared/time/planDay'
 import type { Database } from '@sqlite.org/sqlite-wasm'
 import {
   PARENT_COMPLETION_STRATEGIES,
@@ -24,6 +25,7 @@ export const taskFromRow = (row: SqlRow, tagIds: string[] = []): Task => ({
   url: textValue(row.url),
   priority: priorityValue(row.priority),
   status: statusValue(row.status),
+  planDay: textValue(row.plan_day),
   dueAt: repairLegacyCalendarDay(textValue(row.due_at)),
   remindAt: repairLegacyCalendarDay(textValue(row.remind_at)),
   categoryId: textValue(row.category_id),
@@ -60,6 +62,7 @@ export const normalizeTaskInput = (input: Partial<TaskInput> & { title?: string 
     url: input.url?.trim() || null,
     priority,
     status,
+    planDay: optionalPlanDay(input.planDay),
     dueAt: optionalDateInput(input.dueAt),
     remindAt: optionalDateInput(input.remindAt),
     categoryId: input.categoryId || null,
@@ -75,7 +78,7 @@ export const normalizeTaskInput = (input: Partial<TaskInput> & { title?: string 
 
 // 普通编辑、恢复和同步共用的列。创建时间与删除标记由各写入入口单独决定。
 const taskFields = [
-  'title', 'notes', 'url', 'priority', 'status', 'dueAt', 'remindAt', 'categoryId', 'parentTaskId',
+  'title', 'notes', 'url', 'priority', 'status', 'planDay', 'dueAt', 'remindAt', 'categoryId', 'parentTaskId',
   'recurrenceRule', 'recurrenceSeriesId', 'occurrenceAt', 'completionStrategy', 'reminderSettings', 'updatedAt',
 ] as const satisfies readonly (keyof Task)[]
 const taskColumns = taskFields.map(field => field.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase())).join(', ')
@@ -87,7 +90,7 @@ export const insertTaskSql = `INSERT INTO tasks (id, created_at, deleted_at, ${t
 // Shared scalar bindings. Sync preserves its historical dates and normalizes incoming reminder settings.
 export const scalarTaskBindings = (task: TaskInput) => ({
   '$title': task.title, '$notes': task.notes, '$url': task.url,
-  '$priority': task.priority, '$status': task.status, '$categoryId': task.categoryId,
+  '$priority': task.priority, '$status': task.status, '$planDay': task.planDay ?? null, '$categoryId': task.categoryId,
   '$parentTaskId': task.parentTaskId ?? null, '$recurrenceRule': task.recurrenceRule ?? null,
   '$recurrenceSeriesId': task.recurrenceSeriesId ?? null, '$completionStrategy': task.completionStrategy ?? null,
 })

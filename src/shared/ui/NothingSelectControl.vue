@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import NothingSelectMenu, { type SelectOption } from './NothingSelectMenu.vue'
 import { VIRTUAL_LIST_THRESHOLD } from './useMeasuredWindow'
+import { isMotionReduced } from './useDirectionalViewMotion'
 import {
   Comment,
   Fragment,
@@ -56,9 +57,13 @@ const menu = useTemplateRef<InstanceType<typeof NothingSelectMenu>>('menu')
 
 const slots = useSlots()
 const isOpen = shallowRef(false)
+const menuMounted = shallowRef(false)
+const keyboard = shallowRef(false)
 const activeIndex = shallowRef(-1)
 const triggerRef = useTemplateRef<HTMLButtonElement>('triggerRef')
 
+const displayValueId = computed(() => `${id}-value`)
+const triggerDescription = computed(() => [displayValueId.value, describedBy].filter(Boolean).join(' '))
 const hasValue = computed(() => model.value !== '' && model.value !== null && model.value !== undefined)
 
 function textFromVNodeChildren(children: VNode['children']): string {
@@ -128,23 +133,47 @@ function setActiveIndex(index: number) {
 
 function openMenu() {
   if (disabled) return
+  menuMounted.value = true
   isOpen.value = true
   emit('openChange', true)
   const selectedIndex = selectOptions.value.findIndex((option) => option.value === String(model.value ?? ''))
   setActiveIndex(selectedIndex >= 0 ? selectedIndex : firstEnabledIndex())
 }
 
+function releaseMenu() {
+  menuMounted.value = false
+  activeIndex.value = -1
+}
+
 function closeMenu(restoreFocus = false) {
   if (!isOpen.value) return
   isOpen.value = false
-  activeIndex.value = -1
   typedPrefix = ''
   emit('openChange', false)
+  if (!menu.value || isMotionReduced()) releaseMenu()
   if (restoreFocus) void nextTick(() => triggerRef.value?.focus())
 }
 
+// 退场期间保留原列表；若再次打开，把同一元素交回浏览器从当前裁切位置继续。
+watch(isOpen, async (open, _previous, onCleanup) => {
+  if (open || !menuMounted.value) return
+  let interrupted = false
+  onCleanup(() => { interrupted = true })
+  const shutter = menu.value?.shutterTransition()
+  if (shutter) {
+    try { await shutter.finished } catch { /* 中断或切换减弱动效会取消 CSS 过渡。 */ }
+  }
+  if (!interrupted && !isOpen.value) releaseMenu()
+}, { flush: 'post' })
+
+function toggleMenu(event?: MouseEvent) {
+  keyboard.value = event?.detail === 0
+  if (isOpen.value) closeMenu()
+  else openMenu()
+}
+
 function chooseOption(option: SelectOption) {
-  if (option.disabled) return
+  if (!isOpen.value || option.disabled) return
   model.value = option.value
   emit('change', option.value)
   closeMenu(true)
@@ -179,6 +208,7 @@ function findByPrefix(key: string) {
 
 function triggerKeydown(event: KeyboardEvent) {
   if (disabled) return
+  keyboard.value = true
   if (event.key === 'ArrowDown') {
     event.preventDefault()
     moveActive(1)
@@ -206,13 +236,22 @@ function triggerKeydown(event: KeyboardEvent) {
 }
 
 function documentPointerDown(event: PointerEvent) {
+  keyboard.value = false
   const target = event.target
   if (!(target instanceof Node)) return
   const shell = (target as Element).closest('.nothing-input-shell')
   if (!shell || shell !== triggerRef.value?.parentElement) closeMenu()
 }
 
-function handleBlur() {
+function isInsideShell(target: EventTarget | null | undefined): boolean {
+  const shell = triggerRef.value?.parentElement
+  if (!target || !shell || typeof shell.contains !== 'function') return false
+  if (typeof Node !== 'undefined' && !(target instanceof Node)) return false
+  return shell.contains(target as Node)
+}
+
+function handleBlur(event?: FocusEvent) {
+  if (isInsideShell(event?.relatedTarget)) return
   closeMenu()
   emit('blur', String(model.value ?? ''))
 }
@@ -246,18 +285,19 @@ watch(isOpen, (open, _previous, onCleanup) => {
     :aria-required="required ? 'true' : undefined"
     :aria-label="accessibleLabel"
     :aria-invalid="invalid ? 'true' : undefined"
-    :aria-describedby="describedBy"
+    :aria-describedby="triggerDescription"
     :disabled="disabled"
     :autofocus="autofocus"
-    @click="isOpen ? closeMenu() : openMenu()"
+    @click="toggleMenu"
     @keydown="triggerKeydown"
     @blur="handleBlur"
   >
-    <span class="nothing-input-select-value tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap" :class="{ 'nothing-input-select-placeholder tw:text-dim': !hasValue }">{{ selectLabel }}</span>
+    <span :id="displayValueId" class="nothing-input-select-value tw:min-w-0 tw:overflow-hidden tw:text-ellipsis tw:whitespace-nowrap" :class="{ 'nothing-input-select-placeholder tw:text-dim': !hasValue }">{{ selectLabel }}</span>
     <span class="nothing-input-select-chevron tw:flex-[0_0_auto] tw:size-[9px] tw:border-r tw:border-b tw:border-current tw:[transition:transform_var(--motion-fast)_var(--ease-out),color_var(--motion-fast)_var(--ease-out)]" :class="isOpen ? 'tw:text-text-display tw:[transform:translateY(2px)_rotate(225deg)]' : 'tw:text-muted tw:[transform:translateY(-2px)_rotate(45deg)]'" aria-hidden="true" />
   </button>
 
-  <NothingSelectMenu v-if="isOpen" ref="menu" :key="virtualMenu ? 'windowed' : 'full'" :virtual="virtualMenu"
+  <NothingSelectMenu v-if="menuMounted" ref="menu" :key="virtualMenu ? 'windowed' : 'full'" :virtual="virtualMenu"
+    :open="isOpen" :keyboard="keyboard"
     :id="listboxId" :label="accessibleLabel" :options="selectOptions" :active-index="activeIndex"
-    :selected-value="String(model ?? '')" @choose="chooseOption" />
+    :selected-value="String(model ?? '')" @choose="chooseOption" @focusout="handleBlur" />
 </template>

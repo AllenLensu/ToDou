@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { useTemplateRef, watchPostEffect } from 'vue'
 import { t } from '../../../shared/i18n'
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 
@@ -12,9 +12,7 @@ const emit = defineEmits<{
 }>()
 
 const continueButton = useTemplateRef<HTMLButtonElement>('continueButton')
-watch(() => props.open, (isOpen) => {
-  if (isOpen) continueButton.value?.focus()
-}, { flush: 'post' })
+watchPostEffect(() => continueButton.value?.focus())
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch, type Ref } from 'vue'
+import { SPRING_LINEAR } from '../../../shared/ui/underdampedSpring'
 
-const easing = 'cubic-bezier(.32,.72,0,1)'
+const easing = SPRING_LINEAR.glide
 type Box = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 
 function transformFrom(box: Box, base: Box) {
@@ -8,13 +9,23 @@ function transformFrom(box: Box, base: Box) {
 }
 
 // 行宿主供虚拟窗口读取坐标；只移动它们的内容，让行高和滚动锚点照常测量。
+function collectSurrounding(node: Element, controls: HTMLElement[]) {
+  if (node.matches('.scope-results')) {
+    for (const child of Array.from(node.children)) collectSurrounding(child, controls)
+  } else if (node.matches('.task-motion-list')) {
+    controls.push(...node.querySelectorAll<HTMLElement>(':scope > :not([inert])'))
+  } else if (node.matches('.checklist-list')) {
+    controls.push(...node.querySelectorAll<HTMLElement>(':scope > h3, .checklist-rows > *'))
+  } else if (node instanceof HTMLElement) {
+    controls.push(node)
+  }
+}
+
 function surroundingElements(button: HTMLElement) {
   const toolbar = button.closest('.view-tools')
   const controls: HTMLElement[] = []
   for (let node = toolbar?.nextElementSibling; node; node = node.nextElementSibling) {
-    if (node.matches('.task-motion-list')) controls.push(...node.querySelectorAll<HTMLElement>(':scope > :not([inert])'))
-    else if (node.matches('.checklist-list')) controls.push(...node.querySelectorAll<HTMLElement>(':scope > h3, .checklist-rows > *'))
-    else if (node instanceof HTMLElement) controls.push(node)
+    collectSurrounding(node, controls)
   }
   return controls
 }

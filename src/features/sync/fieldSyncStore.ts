@@ -1,4 +1,8 @@
 import { canonicalJson } from '../../shared/data/canonicalJson'
+import { compareRowTime } from './rowTime'
+import { sameSnapshotValue } from './snapshotRules'
+import { createTaskQueries } from '../tasks/taskQueries'
+import type { TaskHistoryEntry } from '../tasks/history/historyModel'
 import { t } from '../../shared/i18n'
 import { pendingDetailsPage, pendingDetailsSql, pendingPageSize } from './pendingSyncDetails'
 import { isPersistedDate, repairLegacyCalendarDay, taskDateFields } from '../../shared/time/persistedDate'
@@ -14,6 +18,9 @@ import type { SyncSnapshot } from './syncSnapshot'
 
 type FieldState = Map<string, FieldChange[]>
 type Register = { versions: FieldChange[]; known: boolean }
+// These wire-validated columns have no cross-row or reminder-runtime projection.
+const taskScalarFields = new Set(['title', 'notes', 'url', 'priority', 'status', 'dueAt'])
+const checklistScalarFields = new Set(['title', 'notes', 'completed'])
 const restoredMessage = () => t('导入或恢复后已暂停同步。请确认要合并当前清单，再重新启用同步。')
 
 // Old local history may also contain free text that never passed the wire validator.
@@ -203,9 +210,46 @@ export function createFieldSyncStorage(db: Database, readSnapshot: () => SyncSna
     const seen = rowsFor(db, 'SELECT name FROM sync_seen WHERE scope=$scope', { '$scope': scope }).map(row => String(row.name))
     return { changes, seen, generation, ...accepted }
   }
+  // A pre-upgrade or legacy row-level import can contain unprojected aliases,
+  // parent cycles or invalid references. Reconcile it once before taking shortcuts.
+  const projectionKey = 'validated-field-projection-v1'
+  const setProjectionChecked = (checked: boolean) => db.exec({
+    sql: checked ? 'INSERT OR IGNORE INTO sync_meta VALUES ($key)' : 'DELETE FROM sync_meta WHERE key=$key',
+    bind: { '$key': projectionKey },
+  })
+  function applyScalarEdit(state: FieldState) {
+    const winners = [...state.values()].map(versions => versions[0]!)
+    const change = winners.find(field => field.collection !== 'history')
+    if (!change) return false
+    const columns = change.collection === 'tasks' ? taskScalarFields :
+      change.collection === 'checklistItems' ? checklistScalarFields : undefined
+    if (!columns?.has(change.field)) return false
+    const entry = winners.find(field => field.collection === 'history')?.value as TaskHistoryEntry | undefined
+    if (state.size === 2 && (!entry || change.collection !== 'tasks' || entry.taskId !== change.id)) return false
+    const table = change.collection === 'tasks' ? 'tasks' : 'checklist_items'
+    const current = rowsFor(db, `SELECT updated_at FROM ${table} WHERE id=$id`, { '$id': change.id })[0]
+    // Late edits to a missing or purged row must still pass the complete merge.
+    if (!current) return false
+    if (entry) {
+      // A normal editor save includes the exact previous task. Any differing history
+      // image may carry offline tag aliases, purged references or invalid dependencies.
+      if (!sameSnapshotValue(entry.snapshot, createTaskQueries(db).getById(change.id))) return false
+      const history = emptyFieldSnapshot()
+      history.history.push(entry)
+      applyMerged(history, { tasks: [], categories: [], tags: [] })
+    }
+    const previous = repairLegacyCalendarDay(String(current.updated_at))
+    const at = compareRowTime(previous, change.at) >= 0 ? previous : change.at
+    const column = change.field === 'dueAt' ? 'due_at' : change.field
+    const value = typeof change.value === 'boolean' ? Number(change.value) : change.value as string | null
+    db.exec({ sql: `UPDATE ${table} SET ${column}=$value, updated_at=$at WHERE id=$id`,
+      bind: { '$value': value, '$at': at, '$id': change.id } })
+    return true
+  }
   function applyFields(state: FieldState, choosingConflict = false) {
     const derived = new Set<string>()
     if (!state.size) return derived
+    if (state.size <= 2 && marker(projectionKey) && applyScalarEdit(state)) return derived
     // Keep the original IDs of same-name tags/categories available to map references
     // from later packages, even after the duplicate was removed from the visible rows.
     const tagNames = new Map<string, string[]>()
@@ -300,10 +344,12 @@ export function createFieldSyncStorage(db: Database, readSnapshot: () => SyncSna
       }
     }
     if (merged.settings.some(setting => isPurgeKey(setting.key))) prunePurgedRegisters()
+    setProjectionChecked(true)
     return derived
   }
   function finish(provider: string, incoming: Array<{ name: string; changes: FieldChange[] }>,
-    sent: FieldChange[], acknowledged: string[], expectedGeneration?: string) {
+    sent: FieldChange[], acknowledged: string[], expectedGeneration?: string,
+    checkpoint?: import('./syncCheckpoint').CheckpointCommit) {
     const { scope } = sharedBinding(provider)
     const generation = ensureDevice(scope)
     // 恢复会换代并暂停；调用者传回准备时的代次，重新启用后仍不能接纳旧网络结果。
@@ -362,6 +408,24 @@ export function createFieldSyncStorage(db: Database, readSnapshot: () => SyncSna
       sql: 'DELETE FROM sync_pending WHERE scope=$scope AND key IN (SELECT value FROM json_each($keys))',
       bind: { '$scope': scope, '$keys': JSON.stringify(keys) },
     }))
+    if (checkpoint) {
+      batches(checkpoint.retired, batch => {
+        const bind = { '$scope': scope, '$names': JSON.stringify(batch) }
+        db.exec({ sql: 'DELETE FROM sync_seen WHERE scope=$scope AND name IN (SELECT value FROM json_each($names))', bind })
+        db.exec({ sql: 'DELETE FROM sync_receipts WHERE scope=$scope AND name IN (SELECT value FROM json_each($names))', bind })
+      })
+      for (const receipt of checkpoint.receipts) {
+        let part = 0
+        for (let start = 0; start < receipt.body.length;) {
+          let end = Math.min(start + 64 * 1024, receipt.body.length)
+          const last = receipt.body.charCodeAt(end - 1)
+          if (end < receipt.body.length && last >= 0xd800 && last <= 0xdbff) end--
+          db.exec({ sql: 'INSERT OR IGNORE INTO sync_receipts(scope,name,part,body) VALUES ($scope,$name,$part,$body)',
+            bind: { '$scope': scope, '$name': receipt.name, '$part': part++, '$body': receipt.body.slice(start, end) } })
+          start = end
+        }
+      }
+    }
     const names = [...new Set([...acknowledged, ...received.map(packet => packet.name)])]
     batches(names, batch => db.exec({ sql: 'INSERT OR IGNORE INTO sync_seen SELECT $scope,value FROM json_each($names)',
       bind: { '$scope': scope, '$names': JSON.stringify(batch) } }))
@@ -400,7 +464,20 @@ export function createFieldSyncStorage(db: Database, readSnapshot: () => SyncSna
     putRegisters([...selected])
     applyFields(selected, true)
   }
-  return { recordLocal, reconcileConflictOrder, reconcileTaskPurges, prepare, finish, status, pendingDetails, choose, enable: (provider: string) => {
+  async function readReceipt(provider: string, name: string) {
+    const { scope } = sharedBinding(provider)
+    const parts: string[] = []
+    for (;;) {
+      const rows = rowsFor(db, 'SELECT part,body FROM sync_receipts WHERE scope=$scope AND name=$name AND part >= $start ORDER BY part LIMIT 4',
+        { '$scope': scope, '$name': name, '$start': parts.length })
+      for (const row of rows) {
+        if (row.part !== parts.length) return null
+        parts.push(String(row.body))
+      }
+      if (rows.length < 4) return parts.length ? parts.join('') : null
+    }
+  }
+  return { recordLocal, reconcileConflictOrder, reconcileTaskPurges, setProjectionChecked, prepare, readReceipt, finish, status, pendingDetails, choose, enable: (provider: string) => {
     const { scope } = sharedBinding(provider)
     ensureDevice(scope, true)
   } }

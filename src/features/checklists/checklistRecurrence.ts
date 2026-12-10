@@ -1,6 +1,7 @@
 import { formatterFor, readRecurrence, recurrenceOptions, validCadence, validStoredSeriesDate, type RecurrenceRule, type ScheduleSegment, type StoredRecurrence } from '../tasks/recurrence/recurrence'
 import type { ChecklistItem } from './checklistModel'
 
+// 独立重复按期次落行并将计划编码进 recurrenceRule，兼顾逾期历史保留与 schema 8 兼容。
 export interface ChecklistSeriesPlan {
   zone: string
   segments: ScheduleSegment[]
