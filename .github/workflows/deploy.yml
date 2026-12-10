@@ -35,7 +35,7 @@ jobs:
         run: npm ci
 
       - name: Build
-        run: npx vite build && cp dist/index.html dist/404.html
+        run: npx vite build
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
@@ -44,7 +44,7 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           # Vite 默认打包目录是 dist
-          path: './dist'
+          path: './dist/web'
 
   deploy:
     environment:
