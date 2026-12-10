@@ -22,7 +22,12 @@ initializeSizePreferences()
 let sessionLease: WindowLease | null = null
 // 已安装 PWA 的授权回调可能落在另一窗口；处理登录只更新本机网盘连接。
 // 因而先启动回调处理再争取数据库锁，未获锁的窗口也能完成授权。
-const workspacePage = location.pathname === '/' || location.pathname === '/index.html'
+const baseUrl = import.meta.env.BASE_URL
+const basePath = baseUrl.length > 1 ? baseUrl.replace(/\/$/, '') : baseUrl
+const workspacePage =
+  location.pathname === baseUrl ||
+  location.pathname === basePath ||
+  location.pathname === `${baseUrl}index.html`
 if (workspacePage) listenForPwaLaunch(window, url => { void initializeDeviceConnection(true, url) })
 const returnedFromLogin = workspacePage && hasOneDriveRedirect()
 const deviceConnectionReady = workspacePage ? initializeDeviceConnection(returnedFromLogin) : Promise.resolve()
@@ -192,7 +197,7 @@ async function startWorkspace(action?: StartupAction) {
 }
 
 if (workspacePage) void startWorkspace()
-else location.replace('/404.html')
+else location.replace(`${baseUrl}404.html`)
 
 if (workspacePage) {
   if (document.readyState === 'complete') void offlineReadiness.start()
