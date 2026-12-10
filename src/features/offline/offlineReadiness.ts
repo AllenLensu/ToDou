@@ -4,6 +4,7 @@ type Failure = 'register' | 'install' | 'activate' | 'update' | 'verify' | 'inco
 type CacheStatus = { version: string; complete: boolean | null }
 const isVersion = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{12}$/.test(value)
 const failureKey = 'todou.offline.failedBuild'
+const swUrl = `${import.meta.env.BASE_URL}sw.js`
 
 function queryWorker(worker: ServiceWorker): Promise<CacheStatus> {
   return new Promise((resolve, reject) => {
@@ -128,7 +129,7 @@ export function createOfflineReadiness(production: boolean, workers?: ServiceWor
     workers.addEventListener('controllerchange', () => { currentVersion.value = null; void verify() })
     workers.addEventListener('message', ({ source, data }) => {
       if (data?.type !== 'todou-offline-install' || !isVersion(data.version) || !source || !('scriptURL' in source)) return
-      if (new URL(source.scriptURL).pathname !== '/sw.js') return
+      if (new URL(source.scriptURL).pathname !== new URL(swUrl, globalThis.location?.href ?? 'http://localhost/').pathname) return
       if (data.phase !== 'installing' && data.phase !== 'failed') return
       if (data.phase === 'installing') replacedFailure = savedFailure()
       candidateVersion.value = data.version
@@ -141,7 +142,7 @@ export function createOfflineReadiness(production: boolean, workers?: ServiceWor
     try {
       const existing = await workers.getRegistration()
       if (existing) observeRegistration(existing)
-      observeRegistration(await workers.register('/sw.js'))
+      observeRegistration(await workers.register(swUrl))
     } catch {
       failure.value ??= workers.controller ? 'update' : 'register'
     }
@@ -156,12 +157,12 @@ export function createOfflineReadiness(production: boolean, workers?: ServiceWor
     try {
       if (repair) {
         // Changing the script URL triggers a fresh atomic install even for the same build.
-        const alternate = registration?.active?.scriptURL.endsWith('?repair') ? '/sw.js' : '/sw.js?repair'
+        const alternate = registration?.active?.scriptURL.endsWith('?repair') ? swUrl : `${swUrl}?repair`
         observeRegistration(await workers.register(alternate))
       } else if (registration?.active) {
         await registration.update()
       } else {
-        observeRegistration(await workers.register('/sw.js'))
+        observeRegistration(await workers.register(swUrl))
       }
       await verify()
     } catch { failure.value = registration?.active ? 'update' : 'register' }

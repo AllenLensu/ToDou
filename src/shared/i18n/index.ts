@@ -90,7 +90,7 @@ function applyDocumentLocale() {
   document.documentElement.lang = getLocale()
   document.title = t('ToDou · 本地任务台')
   const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')
-  if (manifest) manifest.href = getLocale() === 'en' ? '/manifest.en.webmanifest' : '/manifest.webmanifest'
+  if (manifest) manifest.href = `${import.meta.env.BASE_URL}${getLocale() === 'en' ? 'manifest.en.webmanifest' : 'manifest.webmanifest'}`
 }
 
 export function initializeLocale() {
