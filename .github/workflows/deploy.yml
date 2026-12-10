@@ -35,9 +35,7 @@ jobs:
         run: npm ci
 
       - name: Build
-        run: npx vite build
-        # 如果使用 Vue Router 的 History 模式，取消下面这行的注释以解决刷新 404 问题：
-        # run: npm run build && cp dist/index.html dist/404.html
+        run: npx vite build && cp dist/index.html dist/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
